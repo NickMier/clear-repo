@@ -32,15 +32,9 @@ def dispatch(params):
         # Pick up activity from other devices when ClearStream opens (at most
         # once a minute; the service also does this every 2 minutes).
         try:
-            import time as _time
-            import xbmcgui as _xbmcgui
             from resources.lib.modules import clear_sync
 
-            _win = _xbmcgui.Window(10000)
-            _last = float(_win.getProperty("clearstream.sync.last") or 0)
-            if clear_sync.activity_enabled() and _time.time() - _last > 60:
-                _win.setProperty("clearstream.sync.last", str(_time.time()))
-                clear_sync.sync_now()
+            clear_sync.sync_throttled(60)
         except Exception as _e:
             g.log(f"ClearSync on open failed: {_e}", "warning")
 
@@ -134,6 +128,13 @@ def dispatch(params):
 
     elif action == "moviesSearchHistory":
         from resources.lib.gui import movieMenus
+
+        try:
+            from resources.lib.modules import clear_sync
+
+            clear_sync.sync_throttled(15)  # pick up searches made on other TVs
+        except Exception as _e:
+            g.log(f"ClearSync before search history failed: {_e}", "warning")
 
         movieMenus.Menus().movies_search_history()
 
@@ -381,6 +382,13 @@ def dispatch(params):
 
     elif action == "showsSearchHistory":
         from resources.lib.gui import tvshowMenus
+
+        try:
+            from resources.lib.modules import clear_sync
+
+            clear_sync.sync_throttled(15)  # pick up searches made on other TVs
+        except Exception as _e:
+            g.log(f"ClearSync before search history failed: {_e}", "warning")
 
         tvshowMenus.Menus().shows_search_history()
 

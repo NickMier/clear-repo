@@ -136,6 +136,10 @@ def record(event_type, **data):
         t = threading.Thread(target=_push_quietly)
         t.daemon = True
         t.start()
+        # Give the send a moment to finish, so it isn't cut off when this
+        # ClearStream call ends (a slow/unreachable NAS won't hold things up
+        # for long: the service sends anything left over within 2 minutes).
+        t.join(3)
     except Exception as e:
         _log(f"record failed: {e}", "warning")
 
@@ -313,6 +317,22 @@ def _apply(ev):
         return None
     finally:
         _tls.applying = False
+
+
+def sync_throttled(seconds=60):
+    """Pull activity from other devices at most once per `seconds` (shared
+    across menu opens in this Kodi session)."""
+    if not activity_enabled():
+        return 0
+    win = xbmcgui.Window(10000)
+    try:
+        last = float(win.getProperty("clearstream.sync.last") or 0)
+    except ValueError:
+        last = 0
+    if time.time() - last < seconds:
+        return 0
+    win.setProperty("clearstream.sync.last", str(time.time()))
+    return sync_now()
 
 
 def sync_now(refresh=False):
