@@ -36,6 +36,14 @@ def context(argv):
         from resources.lib.action.plugin import TraktManager
 
         TraktManager().execute()
+    elif arg == "markWatched":
+        from resources.lib.action.plugin import MarkWatched
+
+        MarkWatched().execute()
+    elif arg == "markUnwatched":
+        from resources.lib.action.plugin import MarkUnwatched
+
+        MarkUnwatched().execute()
     elif arg == "familyWatchlist":
         from resources.lib.action.plugin import FamilyWatchlist
 

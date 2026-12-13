@@ -3873,3 +3873,19 @@ msgstr ""
 msgctxt "#30959"
 msgid "Premiumize app secret (optional, your own)"
 msgstr ""
+
+msgctxt "#30960"
+msgid "Marked as watched: {}"
+msgstr ""
+
+msgctxt "#30961"
+msgid "Marked as unwatched: {}"
+msgstr ""
+
+msgctxt "#30962"
+msgid "Couldn't work out which episode this is"
+msgstr ""
+
+msgctxt "#30963"
+msgid "Season {}"
+msgstr ""

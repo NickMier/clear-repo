@@ -63,3 +63,11 @@ msgstr "Rescrape and Source Select"
 msgctxt "#30011"
 msgid "Family watchlist: add / remove"
 msgstr "Family watchlist: add / remove"
+
+msgctxt "#30012"
+msgid "Mark as watched"
+msgstr "Mark as watched"
+
+msgctxt "#30013"
+msgid "Mark as unwatched"
+msgstr "Mark as unwatched"

@@ -65,6 +65,11 @@ def dispatch(params):
 
         clear_features.watchlist_list("show")
 
+    elif action == "clearMarkWatched":
+        from resources.lib.modules import clear_features
+
+        clear_features.mark_watched(action_args, params.get("watched", "1"))
+
     elif action == "familyWatchlistToggle":
         from resources.lib.modules import clear_features
 

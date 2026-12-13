@@ -52,3 +52,19 @@ class FamilyWatchlist(ContextPluginAction):
     def handle_path(self):
         args = {"action": self.action, "action_args": url_quoted_action_args(self.action_args)}
         self.action_path = f"plugin://{SEREN_ADDON_ID}/?{urlencode(args, quote_via=quote)}"
+
+
+class MarkWatched(ContextPluginAction):
+    watched = "1"
+
+    @property
+    def action(self):
+        return "clearMarkWatched"
+
+    def handle_path(self):
+        args = {"action": self.action, "action_args": url_quoted_action_args(self.action_args), "watched": self.watched}
+        self.action_path = f"plugin://{SEREN_ADDON_ID}/?{urlencode(args, quote_via=quote)}"
+
+
+class MarkUnwatched(MarkWatched):
+    watched = "0"

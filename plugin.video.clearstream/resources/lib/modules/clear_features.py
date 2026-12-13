@@ -328,3 +328,55 @@ def check_new_episodes():
         lines.append(f"{title} S{int(r['season']):02d}E{int(r['number']):02d}")
     text = ", ".join(lines[:3]) + (f" +{len(lines) - 3}" if len(lines) > 3 else "")
     g.notification(g.get_language_string(30937), text, time=8000)
+
+
+# ------------------------------------------------- mark watched / unwatched --
+def mark_watched(action_args, watched):
+    """Long-press > Mark as watched / unwatched, for a film, episode, season or
+    whole show. Saved in ClearStream (no Trakt needed) and shared with the
+    other devices through the sync folder."""
+    from resources.lib.common import tools
+    from resources.lib.database.trakt_sync import bookmark, movies, shows
+
+    watched = 1 if str(watched) in ("1", "true", "True") else 0
+    if not isinstance(action_args, dict) or not action_args.get("mediatype"):
+        return
+    mediatype = action_args["mediatype"]
+    info = (tools.get_item_information(action_args) or {}).get("info", {})
+    title = info.get("title") or info.get("tvshowtitle") or ""
+    if mediatype == "movie":
+        db = movies.TraktSyncDatabase()
+        db.mark_movie_watched(action_args["trakt_id"]) if watched else db.mark_movie_unwatched(action_args["trakt_id"])
+        if watched:
+            bookmark.TraktSyncDatabase().remove_bookmark(action_args["trakt_id"])
+    elif mediatype == "episode":
+        show_id = action_args.get("trakt_show_id") or info.get("trakt_show_id")
+        season, number = info.get("season"), info.get("episode")
+        if show_id is None or season is None or number is None:
+            g.notification(g.ADDON_NAME, g.get_language_string(30962), time=4000)
+            return
+        db = shows.TraktSyncDatabase()
+        if watched:
+            db.mark_episode_watched(show_id, season, number)
+            bookmark.TraktSyncDatabase().remove_bookmark(action_args["trakt_id"])
+        else:
+            db.mark_episode_unwatched(show_id, season, number)
+        title = f"{info.get('tvshowtitle', '')} S{int(season):02d}E{int(number):02d}".strip()
+    elif mediatype == "season":
+        show_id = action_args.get("trakt_show_id") or info.get("trakt_show_id")
+        season = info.get("season")
+        if show_id is None or season is None:
+            g.notification(g.ADDON_NAME, g.get_language_string(30962), time=4000)
+            return
+        shows.TraktSyncDatabase().mark_season_watched(show_id, season, watched)
+        title = f"{info.get('tvshowtitle', '')} - {g.get_language_string(30963).format(season)}".strip(" -")
+    elif mediatype == "tvshow":
+        shows.TraktSyncDatabase().mark_show_watched(action_args["trakt_id"], watched)
+    else:
+        return
+    g.notification(
+        g.ADDON_NAME,
+        g.get_language_string(30960 if watched else 30961).format(title),
+        time=3000,
+    )
+    g.container_refresh()
