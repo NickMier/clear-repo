@@ -83,6 +83,25 @@ def main():
         if addon_id.startswith("repository."):
             repo_zips.append(zp)
 
+    # Safety check: an add-on in this repo that requires another add-on in
+    # this repo at a higher version than we publish can never be installed.
+    versions, requires = {}, []
+    for e in entries:
+        r = ET.fromstring(e.encode("utf-8"))
+        versions[r.get("id")] = r.get("version")
+        requires += [(r.get("id"), i.get("addon"), i.get("version")) for i in r.iter("import")]
+
+    def _v(x):
+        return tuple(int(p) for p in re.findall(r"\d+", x)[:3])
+
+    problems = [
+        f"{who} needs {dep} {ver}, but the repo has {versions[dep]}"
+        for who, dep, ver in requires
+        if dep in versions and ver and _v(ver) > _v(versions[dep])
+    ]
+    if problems:
+        raise SystemExit("Dependency problem, nothing built:\n  " + "\n  ".join(problems))
+
     addons_xml = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<addons>\n'
                   + "\n\n".join(entries) + "\n</addons>\n")
     with open(os.path.join(ROOT, "addons.xml"), "w", encoding="utf-8") as fh:
