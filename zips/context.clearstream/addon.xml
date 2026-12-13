@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="context.clearstream" version="1.0.0" name="ClearStream - Global Context Menu Items" provider-name="Nick (based on Seren by Nixgates)">
+<addon id="context.clearstream" version="1.1.0" name="ClearStream - Global Context Menu Items" provider-name="Nick (based on Seren by Nixgates)">
 	<requires>
 		<import addon="xbmc.addon" version="17.9.910" />
 		<import addon="xbmc.python" version="3.0.0" />
@@ -41,6 +41,10 @@
 			<item library="context.py" args="browseSeason">
 				<label>$ADDON[context.clearstream 30007]</label>
 				<visible>String.IsEmpty(Window(home).Property(context.clearstream.browseSeason)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+[String.IsEqual(ListItem.dbtype,episode)]</visible>
+			</item>
+			<item library="context.py" args="familyWatchlist">
+				<label>$ADDON[context.clearstream 30011]</label>
+				<visible>String.IsEmpty(Window(home).Property(context.clearstream.familyWatchlist)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+[String.IsEqual(ListItem.dbtype,tvshow)|String.IsEqual(ListItem.dbtype,movie)|String.IsEqual(ListItem.dbtype,episode)]</visible>
 			</item>
 			<item library="context.py" args="traktManager">
 				<label>$ADDON[context.clearstream 30008]</label>

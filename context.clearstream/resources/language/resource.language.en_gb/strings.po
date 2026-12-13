@@ -59,3 +59,7 @@ msgstr "General"
 msgctxt "#30010"
 msgid "Rescrape and Source Select"
 msgstr "Rescrape and Source Select"
+
+msgctxt "#30011"
+msgid "Family watchlist: add / remove"
+msgstr "Family watchlist: add / remove"

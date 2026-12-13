@@ -127,10 +127,20 @@ class SourceSorter:
             8: self._get_audio_channels_sort_key,
         }
 
+        pref = None
+        if self.mediatype == g.MEDIA_EPISODE:
+            from resources.lib.modules import clear_features
+
+            pref = clear_features.get_show_pref(self.item_information['info']['trakt_show_id'])
+            # Remembered choice for this show (any device): same quality first
+            if pref and pref.get("quality"):
+                self.pref_quality = pref["quality"]
+                sort_methods.append((self._get_pref_quality_sort_key, False))
+
         if self.mediatype == g.MEDIA_EPISODE and g.get_bool_setting("general.lastreleasenamepriority"):
             self.last_release_name = g.get_runtime_setting(
                 f"last_resolved_release_title.{self.item_information['info']['trakt_show_id']}"
-            )
+            ) or (pref or {}).get("release")
             if self.last_release_name:
                 sort_methods.append((self._get_last_release_name_sort_key, False))
 
@@ -262,6 +272,10 @@ class SourceSorter:
             dvp = self.hdr_priorities.get("DV", -99)
 
         return max(hdrp, dvp)
+
+    def _get_pref_quality_sort_key(self, source):
+        quality = (source.get("quality") or "").split("/")[0]
+        return 1 if quality == self.pref_quality else 0
 
     def _get_last_release_name_sort_key(self, source):
         sm = SequenceMatcher(None, self.last_release_name, source['release_title'], autojunk=False)

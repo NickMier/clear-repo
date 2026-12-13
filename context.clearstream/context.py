@@ -36,6 +36,10 @@ def context(argv):
         from resources.lib.action.plugin import TraktManager
 
         TraktManager().execute()
+    elif arg == "familyWatchlist":
+        from resources.lib.action.plugin import FamilyWatchlist
+
+        FamilyWatchlist().execute()
     elif arg == "browseShow":
         from resources.lib.action.window import BrowseShow
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addons>
-<addon id="context.clearstream" version="1.0.0" name="ClearStream - Global Context Menu Items" provider-name="Nick (based on Seren by Nixgates)">
+<addon id="context.clearstream" version="1.1.0" name="ClearStream - Global Context Menu Items" provider-name="Nick (based on Seren by Nixgates)">
 	<requires>
 		<import addon="xbmc.addon" version="17.9.910" />
 		<import addon="xbmc.python" version="3.0.0" />
@@ -42,6 +42,10 @@
 			<item library="context.py" args="browseSeason">
 				<label>$ADDON[context.clearstream 30007]</label>
 				<visible>String.IsEmpty(Window(home).Property(context.clearstream.browseSeason)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+[String.IsEqual(ListItem.dbtype,episode)]</visible>
+			</item>
+			<item library="context.py" args="familyWatchlist">
+				<label>$ADDON[context.clearstream 30011]</label>
+				<visible>String.IsEmpty(Window(home).Property(context.clearstream.familyWatchlist)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+[String.IsEqual(ListItem.dbtype,tvshow)|String.IsEqual(ListItem.dbtype,movie)|String.IsEqual(ListItem.dbtype,episode)]</visible>
 			</item>
 			<item library="context.py" args="traktManager">
 				<label>$ADDON[context.clearstream 30008]</label>
@@ -157,7 +161,7 @@
     </extension>
 </addon>
 
-<addon id="plugin.video.clearstream" version="1.1.0" name="ClearStream" provider-name="Nick (based on Seren by Nixgates)">
+<addon id="plugin.video.clearstream" version="1.2.0" name="ClearStream" provider-name="Nick (based on Seren by Nixgates)">
     <requires>
         <import addon="xbmc.addon" version="17.9.910" />
         <import addon="xbmc.python" version="3.0.0" />
@@ -219,7 +223,7 @@
             <clearlogo>resources/images/clearstream-logo.png</clearlogo>
             <poster>resources/images/clearstream-poster.png</poster>
         </assets>
-        <news>ClearStream 1.1.0: Sync between devices (share watched status, resume points and search history; set up once and share settings and debrid accounts). New Clear look: violet theme colour, recoloured menu icons and window colours.</news>
+        <news>ClearStream 1.2.0: Continue watching (resume on any TV), Family watchlist shared between devices, remembers your source choice per show, instant play for ready 4K/1080p sources, new-episode alerts, provider packages shared via the sync folder.</news>
     </extension>
 </addon>
 

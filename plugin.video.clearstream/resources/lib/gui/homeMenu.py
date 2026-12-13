@@ -5,6 +5,22 @@ from resources.lib.modules.globals import g
 class Menus:
     @staticmethod
     def home():
+        from resources.lib.modules import clear_features
+
+        if clear_features._setting_on("clear.showContinue") and clear_features.has_in_progress():
+            g.add_directory_item(
+                g.get_language_string(30938),
+                action='clearContinue',
+                description=g.get_language_string(30939),
+                menu_item=g.create_icon_dict("movies_progress", g.ICONS_PATH),
+            )
+        if clear_features._setting_on("clear.familyWatchlist"):
+            g.add_directory_item(
+                g.get_language_string(30940),
+                action='familyWatchlist',
+                description=g.get_language_string(30941),
+                menu_item=g.create_icon_dict("list_liked", g.ICONS_PATH),
+            )
         g.add_directory_item(
             g.get_language_string(30000),
             action='moviesHome',

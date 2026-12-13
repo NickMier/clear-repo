@@ -342,6 +342,11 @@
 						<close>true</close>
 					</control>
 				</setting>
+				<setting id="clearsync.shareProviders" type="boolean" label="30919" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
 				<setting id="clearsync.autoSetup" type="boolean" label="30905" help="">
 					<level>0</level>
 					<default>false</default>
@@ -363,6 +368,33 @@
 					<control type="button" format="action">
 						<close>true</close>
 					</control>
+				</setting>
+			</group>
+			<group id="3" label="30920">
+				<setting id="clear.showContinue" type="boolean" label="30924" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="clear.familyWatchlist" type="boolean" label="30925" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="clear.rememberSource" type="boolean" label="30921" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="clear.instantPlay" type="boolean" label="30922" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="clear.newEpisodeAlerts" type="boolean" label="30923" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
 				</setting>
 			</group>
 		</category>

@@ -3725,3 +3725,79 @@ msgstr ""
 msgctxt "#30918"
 msgid "Debrid accounts and settings are shared. Trakt sign-ins are not: sign in to Trakt on each device if you use it."
 msgstr ""
+
+msgctxt "#30919"
+msgid "Share provider packages (install once, every device gets them)"
+msgstr ""
+
+msgctxt "#30920"
+msgid "ClearStream extras"
+msgstr ""
+
+msgctxt "#30921"
+msgid "Remember my source choice for each show"
+msgstr ""
+
+msgctxt "#30922"
+msgid "Instant play: start the best ready 4K/1080p source after a short countdown"
+msgstr ""
+
+msgctxt "#30923"
+msgid "Alert me when a show I watch has a new episode"
+msgstr ""
+
+msgctxt "#30924"
+msgid "Show Continue watching on the home menu"
+msgstr ""
+
+msgctxt "#30925"
+msgid "Show Family watchlist on the home menu"
+msgstr ""
+
+msgctxt "#30930"
+msgid "Playing {} in {}s - press Back to choose a source"
+msgstr ""
+
+msgctxt "#30931"
+msgid "Added to the family watchlist: {}"
+msgstr ""
+
+msgctxt "#30932"
+msgid "Removed from the family watchlist: {}"
+msgstr ""
+
+msgctxt "#30933"
+msgid "Films"
+msgstr ""
+
+msgctxt "#30934"
+msgid "TV shows"
+msgstr ""
+
+msgctxt "#30935"
+msgid "The family watchlist is empty - add films and shows from their context menu"
+msgstr ""
+
+msgctxt "#30936"
+msgid "A show you watch"
+msgstr ""
+
+msgctxt "#30937"
+msgid "New episodes"
+msgstr ""
+
+msgctxt "#30938"
+msgid "Continue watching"
+msgstr ""
+
+msgctxt "#30939"
+msgid "Pick up where you left off, on any TV in the house"
+msgstr ""
+
+msgctxt "#30940"
+msgid "Family watchlist"
+msgstr ""
+
+msgctxt "#30941"
+msgid "Films and shows anyone in the family has added"
+msgstr ""

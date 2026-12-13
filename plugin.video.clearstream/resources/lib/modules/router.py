@@ -46,6 +46,31 @@ def dispatch(params):
 
         homeMenu.Menus().home()
 
+    elif action == "clearContinue":
+        from resources.lib.modules import clear_features
+
+        clear_features.continue_watching_menu()
+
+    elif action == "familyWatchlist":
+        from resources.lib.modules import clear_features
+
+        clear_features.watchlist_menu()
+
+    elif action == "familyWatchlistMovies":
+        from resources.lib.modules import clear_features
+
+        clear_features.watchlist_list("movie")
+
+    elif action == "familyWatchlistShows":
+        from resources.lib.modules import clear_features
+
+        clear_features.watchlist_list("show")
+
+    elif action == "familyWatchlistToggle":
+        from resources.lib.modules import clear_features
+
+        clear_features.watchlist_toggle(action_args)
+
     elif action == "clearSyncPublish":
         from resources.lib.modules import clear_sync
 
@@ -197,7 +222,22 @@ def dispatch(params):
             else:
                 source_select_style = "Movie"
 
-            if g.get_int_setting(f"general.playstyle{source_select_style}") == 1 or source_select:
+            instant = None
+            if g.get_int_setting(f"general.playstyle{source_select_style}") == 1 and not source_select:
+                from resources.lib.modules import clear_features
+
+                instant = clear_features.instant_play_source(sources, item_information)
+                if instant and not clear_features.instant_play_countdown(instant):
+                    instant = None
+            if instant:
+                stream_link = helpers.Resolverhelper().resolve_silent_or_visible(
+                    sources, ii, pack_select, overwrite_cache=overwrite_cache
+                )
+                if not stream_link:  # couldn't play it: fall back to the source list
+                    from resources.lib.modules import sourceSelect
+
+                    stream_link = sourceSelect.source_select(uncached, sources, item_information)
+            elif g.get_int_setting(f"general.playstyle{source_select_style}") == 1 or source_select:
 
                 if background:
                     background.set_text(g.get_language_string(30178))

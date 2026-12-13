@@ -1,0 +1,330 @@
+# -*- coding: utf-8 -*-
+"""ClearStream extras: remembered source choices, instant play, Continue
+watching, the family watchlist and new-episode alerts.
+
+Watchlist changes and source choices travel between devices through the
+sync folder (see clear_sync), like watched status does.
+"""
+import datetime
+import json
+import os
+import time
+
+import xbmc
+import xbmcgui
+import xbmcvfs
+
+from resources.lib.modules.globals import g
+
+QUALITY_OK = ("4K", "1080p")
+
+
+def _local(name):
+    base = xbmcvfs.translatePath(g.ADDON_USERDATA_PATH)
+    if not os.path.exists(base):
+        os.makedirs(base)
+    return os.path.join(base, name)
+
+
+def _read(name, default):
+    try:
+        with open(_local(name), "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def _write(name, data):
+    path = _local(name)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(path + ".tmp", path)
+
+
+def _setting_on(key, default=True):
+    val = g.get_setting(key)
+    if val in (None, "", "None"):
+        return default
+    return str(val).lower() == "true"
+
+
+def _quality(source):
+    q = source.get("quality") or ""
+    return q.split("/")[0]
+
+
+# ------------------------------------------------- remembered source choice --
+def remember_source(item_information, sources, release_title):
+    """After a source resolves for an episode, remember its quality and
+    release for the show (and share it with the other devices)."""
+    try:
+        if not _setting_on("clear.rememberSource"):
+            return
+        info = item_information.get("info", {})
+        if info.get("mediatype") != g.MEDIA_EPISODE or not release_title:
+            return
+        show_id = info.get("trakt_show_id")
+        src = next((s for s in (sources or []) if s.get("release_title") == release_title), None)
+        pref = {
+            "release": release_title,
+            "quality": _quality(src) if src else "",
+            "type": (src or {}).get("type", ""),
+            "at": time.time(),
+        }
+        set_show_pref(show_id, pref)
+        from resources.lib.modules import clear_sync
+
+        clear_sync.record("src_pref", show=show_id, **pref)
+    except Exception as e:
+        g.log(f"ClearStream: remember source failed: {e}", "warning")
+
+
+def set_show_pref(show_id, pref):
+    prefs = _read("clear_source_prefs.json", {})
+    cur = prefs.get(str(show_id))
+    if cur and cur.get("at", 0) > pref.get("at", 0):
+        return
+    prefs[str(show_id)] = pref
+    _write("clear_source_prefs.json", prefs)
+
+
+def get_show_pref(show_id):
+    if not _setting_on("clear.rememberSource"):
+        return None
+    return _read("clear_source_prefs.json", {}).get(str(show_id))
+
+
+# -------------------------------------------------------------- instant play --
+def instant_play_source(sources, item_information):
+    """The source to play instantly, or None to show the source list.
+    Only for ready-to-play (cached) 4K/1080p sources; for shows with a
+    remembered quality, only if the top source matches it."""
+    if not _setting_on("clear.instantPlay") or not sources:
+        return None
+    top = sources[0]
+    if _quality(top) not in QUALITY_OK:
+        return None
+    info = item_information.get("info", {})
+    if info.get("mediatype") == g.MEDIA_EPISODE:
+        pref = get_show_pref(info.get("trakt_show_id"))
+        if pref and pref.get("quality") and pref["quality"] != _quality(top):
+            return None
+    return top
+
+
+def instant_play_countdown(source, seconds=5):
+    """Short cancellable countdown. True = go ahead and play."""
+    dialog = xbmcgui.DialogProgress()
+    title = source.get("release_title", "")
+    dialog.create(g.ADDON_NAME, "")
+    try:
+        steps = seconds * 4
+        for i in range(steps):
+            left = seconds - i // 4
+            dialog.update(
+                int(i * 100 / steps),
+                g.get_language_string(30930).format(_quality(source), left) + f"\n[COLOR gray]{title}[/COLOR]",
+            )
+            if dialog.iscanceled() or g.wait_for_abort(0.25):
+                return False
+        return True
+    finally:
+        dialog.close()
+
+
+# ---------------------------------------------------------- continue watching --
+def continue_watching_menu():
+    """Everything in progress on any device (resume points are shared),
+    newest first: pause in one room, carry on in another."""
+    from resources.lib.database.trakt_sync import bookmark
+    from resources.lib.modules.list_builder import ListBuilder
+
+    db = bookmark.TraktSyncDatabase()
+    latest = db.fetchone("SELECT type FROM bookmarks ORDER BY paused_at DESC LIMIT 1") or {}
+    episodes = db.get_all_bookmark_items("episode")[:25]
+    movies = db.get_all_bookmark_items("movie")[:25]
+    builder = ListBuilder()
+    groups = []
+    if episodes:
+        groups.append(("episode", builder.mixed_episode_builder(episodes, smart_play=True, no_paging=True) or []))
+    if movies:
+        groups.append(("movie", builder.movie_menu_builder(movies, smart_play=True, no_paging=True) or []))
+    groups.sort(key=lambda gr: 0 if gr[0] == latest.get("type") else 1)
+    items = [it for _t, lst in groups for it in lst]
+    if not items:
+        g.cancel_directory()
+        return
+    import xbmcplugin
+
+    xbmcplugin.addDirectoryItems(g.PLUGIN_HANDLE, items, len(items))
+    g.close_directory(g.CONTENT_EPISODE if groups[0][0] == "episode" else g.CONTENT_MOVIE)
+
+
+def has_in_progress():
+    try:
+        from resources.lib.database.trakt_sync import bookmark
+
+        return bool(bookmark.TraktSyncDatabase().fetchone("SELECT trakt_id FROM bookmarks LIMIT 1"))
+    except Exception:
+        return False
+
+
+# ---------------------------------------------------------- family watchlist --
+def watchlist():
+    return _read("clear_family_watchlist.json", {})
+
+
+def watchlist_apply(event):
+    """Apply a watchlist change (local or from another device)."""
+    wl = watchlist()
+    key = f"{event['kind']}:{event['id']}"
+    cur = wl.get(key)
+    if event["t"] == "wl_add":
+        if not cur or cur.get("at", 0) <= event.get("at", 0):
+            wl[key] = {
+                "kind": event["kind"],
+                "id": event["id"],
+                "title": event.get("title", ""),
+                "by": event.get("by", ""),
+                "at": event.get("at", time.time()),
+            }
+    else:
+        if cur and cur.get("at", 0) <= event.get("at", 0):
+            wl.pop(key, None)
+    _write("clear_family_watchlist.json", wl)
+
+
+def watchlist_toggle(action_args):
+    from resources.lib.common import tools
+    from resources.lib.modules import clear_sync
+
+    info = tools.get_item_information(action_args) or {}
+    meta = info.get("info", {})
+    mediatype = meta.get("mediatype")
+    if mediatype in (g.MEDIA_EPISODE, g.MEDIA_SEASON):
+        kind, trakt_id, title = "show", meta.get("trakt_show_id"), meta.get("tvshowtitle", "")
+    elif mediatype == g.MEDIA_SHOW:
+        kind, trakt_id, title = "show", meta.get("trakt_id"), meta.get("tvshowtitle") or meta.get("title", "")
+    else:
+        kind, trakt_id, title = "movie", meta.get("trakt_id"), meta.get("title", "")
+    if not trakt_id:
+        return
+    key = f"{kind}:{trakt_id}"
+    ev = {"kind": kind, "id": trakt_id, "title": title, "by": clear_sync.device()["name"], "at": time.time()}
+    if key in watchlist():
+        ev["t"] = "wl_del"
+        msg = g.get_language_string(30932).format(title)
+    else:
+        ev["t"] = "wl_add"
+        msg = g.get_language_string(30931).format(title)
+    watchlist_apply(ev)
+    clear_sync.record(ev["t"], **{k: v for k, v in ev.items() if k != "t"})
+    g.notification(g.ADDON_NAME, msg, time=3000)
+    if "familyWatchlist" in (xbmc.getInfoLabel("Container.FolderPath") or ""):
+        g.container_refresh()
+
+
+def watchlist_menu():
+    wl = watchlist()
+    has_movies = any(v["kind"] == "movie" for v in wl.values())
+    has_shows = any(v["kind"] == "show" for v in wl.values())
+    if has_movies:
+        g.add_directory_item(
+            g.get_language_string(30933),
+            action="familyWatchlistMovies",
+            menu_item=g.create_icon_dict("movies", g.ICONS_PATH),
+        )
+    if has_shows:
+        g.add_directory_item(
+            g.get_language_string(30934),
+            action="familyWatchlistShows",
+            menu_item=g.create_icon_dict("shows", g.ICONS_PATH),
+        )
+    if not wl:
+        g.add_directory_item(
+            g.get_language_string(30935),
+            action="familyWatchlist",
+            menu_item=g.create_icon_dict("list", g.ICONS_PATH),
+            is_folder=False,
+        )
+    g.close_directory(g.CONTENT_MENU)
+
+
+def watchlist_list(kind):
+    from resources.lib.modules.list_builder import ListBuilder
+
+    entries = sorted(
+        (v for v in watchlist().values() if v["kind"] == kind), key=lambda v: v.get("at", 0), reverse=True
+    )
+    if kind == "movie":
+        from resources.lib.database.trakt_sync import movies
+
+        db = movies.TraktSyncDatabase()
+        objs = [o for o in (_safe(db._get_single_movie_meta, e["id"]) for e in entries) if o]
+        ListBuilder().movie_menu_builder(objs, no_paging=True, hide_watched=False, hide_unaired=False)
+    else:
+        from resources.lib.database.trakt_sync import shows
+
+        db = shows.TraktSyncDatabase()
+        objs = [o for o in (_safe(db._get_single_show_meta, e["id"]) for e in entries) if o]
+        ListBuilder().show_list_builder(objs, no_paging=True, hide_watched=False, hide_unaired=False)
+
+
+def _safe(fn, *a):
+    try:
+        return fn(*a)
+    except Exception as e:
+        g.log(f"ClearStream watchlist item fetch failed: {e}", "warning")
+        return None
+
+
+# -------------------------------------------------------- new episode alerts --
+def check_new_episodes():
+    """Quiet notification when a show you watch has a new episode out.
+    At most every 3 hours, never while something is playing."""
+    if not _setting_on("clear.newEpisodeAlerts") or xbmc.Player().isPlaying():
+        return
+    state = _read("clear_episode_alerts.json", {})
+    now = datetime.datetime.utcnow()
+    last_check = state.get("last_check")
+    if last_check and time.time() - state.get("checked_at", 0) < 3 * 3600:
+        return
+    since = last_check or (now - datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
+    until = now.strftime("%Y-%m-%dT%H:%M:%S")
+    try:
+        from resources.lib.database.trakt_sync import shows
+
+        rows = shows.TraktSyncDatabase().fetchall(
+            """
+            SELECT e.trakt_show_id, e.season, e.number, s.info AS show_info
+            FROM episodes AS e
+                     INNER JOIN shows AS s ON s.trakt_id = e.trakt_show_id
+            WHERE s.watched_episodes > 0
+              AND e.season > 0
+              AND e.watched = 0
+              AND e.air_date IS NOT NULL
+              AND Datetime(e.air_date) > Datetime(?)
+              AND Datetime(e.air_date) <= Datetime(?)
+            ORDER BY e.air_date
+            """,
+            (since, until),
+        )
+    except Exception as e:
+        g.log(f"ClearStream new-episode check failed: {e}", "warning")
+        return
+    _write("clear_episode_alerts.json", {"last_check": until, "checked_at": time.time()})
+    if not rows:
+        return
+    seen = set()
+    lines = []
+    for r in rows:
+        info = r.get("show_info") or {}
+        title = (info.get("tvshowtitle") or info.get("title")) if isinstance(info, dict) else None
+        title = title or g.get_language_string(30936)
+        key = (r["trakt_show_id"], r["season"], r["number"])
+        if key in seen:
+            continue
+        seen.add(key)
+        lines.append(f"{title} S{int(r['season']):02d}E{int(r['number']):02d}")
+    text = ", ".join(lines[:3]) + (f" +{len(lines) - 3}" if len(lines) > 3 else "")
+    g.notification(g.get_language_string(30937), text, time=8000)

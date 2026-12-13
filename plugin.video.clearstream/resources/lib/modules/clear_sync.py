@@ -228,7 +228,11 @@ def _apply(ev):
         if t in ("movie_watched", "movie_unwatched"):
             db = shows_db.TraktSyncDatabase()
             if not db.fetchone("SELECT trakt_id FROM movies WHERE trakt_id=?", (ev["id"],)):
-                return None
+                from resources.lib.database.trakt_sync import movies as movies_db
+
+                movies_db.TraktSyncDatabase()._get_single_movie_meta(ev["id"])  # fetch the film's details
+                if not db.fetchone("SELECT trakt_id FROM movies WHERE trakt_id=?", (ev["id"],)):
+                    return None
             if t == "movie_watched":
                 db.execute_sql(
                     "UPDATE movies SET watched=CASE WHEN watched>0 THEN watched ELSE 1 END, last_watched_at=? WHERE trakt_id=?",
@@ -277,6 +281,18 @@ def _apply(ev):
         if t == "bm_del":
             bm_db.TraktSyncDatabase().execute_sql("DELETE FROM bookmarks WHERE trakt_id=?", (ev["id"],))
             return True
+        if t == "src_pref":
+            from resources.lib.modules import clear_features
+
+            clear_features.set_show_pref(
+                ev["show"], {k: ev.get(k) for k in ("release", "quality", "type", "at")}
+            )
+            return True
+        if t in ("wl_add", "wl_del"):
+            from resources.lib.modules import clear_features
+
+            clear_features.watchlist_apply(ev)
+            return True
         if t == "search_add":
             SearchHistory().execute_sql("REPLACE INTO search_history Values (?,?)", (ev["type"], ev["value"]))
             return True
@@ -324,6 +340,9 @@ def publish_setup():
     try:
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
             zf.write(os.path.join(profile, "settings.xml"), "settings.xml")
+            if _share_providers():
+                for rel in _provider_files(profile):
+                    zf.write(os.path.join(profile, rel), rel.replace(os.sep, "/"))
         remote_dir = _join(_folder(), "clearstream")
         if not xbmcvfs.exists(remote_dir + ("/" if "://" in remote_dir else os.sep)):
             xbmcvfs.mkdirs(remote_dir)
@@ -369,6 +388,8 @@ def pull_setup(auto=False):
             raise IOError("couldn't read the shared setup")
         with zipfile.ZipFile(tmp, "r") as zf:
             root = ET.fromstring(zf.read("settings.xml"))
+            if _share_providers():
+                _apply_providers(zf)
         changed = 0
         for el in root.iter("setting"):
             sid = el.get("id")
@@ -396,14 +417,77 @@ def pull_setup(auto=False):
             pass
 
 
+_PROVIDER_DIRS = ("providerModules", "providers", "providerMedia")
+
+
+def _share_providers():
+    val = g.get_setting("clearsync.shareProviders")
+    return val in (None, "", "None") or str(val).lower() == "true"
+
+
+def _provider_files(profile):
+    """Installed provider packages (code, settings, artwork) + their database."""
+    out = []
+    if os.path.isfile(os.path.join(profile, "providers.db")):
+        out.append("providers.db")
+    for top in _PROVIDER_DIRS:
+        base = os.path.join(profile, top)
+        for root, _dirs, files in os.walk(base):
+            for f in files:
+                if f.endswith((".pyc", ".pyo")):
+                    continue
+                out.append(os.path.relpath(os.path.join(root, f), profile))
+    return out
+
+
+def _apply_providers(zf):
+    """Mirror the main device's provider packages onto this device."""
+    import shutil
+
+    names = [
+        n for n in zf.namelist()
+        if (n == "providers.db" or n.split("/", 1)[0] in _PROVIDER_DIRS)
+        and ".." not in n.split("/") and not n.startswith("/")
+    ]
+    if not names:
+        return
+    profile = xbmcvfs.translatePath(g.ADDON_USERDATA_PATH)
+    staging = os.path.join(profile, "clearsync_providers_in")
+    shutil.rmtree(staging, ignore_errors=True)
+    for n in names:
+        target = os.path.normpath(os.path.join(staging, n))
+        if not target.startswith(os.path.normpath(staging) + os.sep):
+            continue
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "wb") as f:
+            f.write(zf.read(n))
+    for top in _PROVIDER_DIRS:
+        new = os.path.join(staging, top)
+        if os.path.isdir(new):
+            old = os.path.join(profile, top)
+            shutil.rmtree(old, ignore_errors=True)
+            shutil.move(new, old)
+    if os.path.isfile(os.path.join(staging, "providers.db")):
+        os.replace(os.path.join(staging, "providers.db"), os.path.join(profile, "providers.db"))
+    shutil.rmtree(staging, ignore_errors=True)
+    _log("provider packages updated from the sync folder")
+
+
 def service_tick(first=False):
     """Run from the background service every couple of minutes."""
     try:
+        if xbmc.Player().isPlaying() and not first:
+            if activity_enabled():
+                push()  # stay light while something is playing
+            return
         if g.get_bool_setting("clearsync.autoSetup"):
             pull_setup(auto=True)  # cheap: only reads a small stamp file
-        if xbmc.Player().isPlaying() and not first:
-            push()  # stay light while something is playing
-            return
         sync_now()
     except Exception as e:
         _log(f"service tick failed: {e}", "warning")
+    try:
+        from resources.lib.modules import clear_features
+
+        clear_features.check_new_episodes()
+    except Exception as e:
+        _log(f"new episode check failed: {e}", "warning")

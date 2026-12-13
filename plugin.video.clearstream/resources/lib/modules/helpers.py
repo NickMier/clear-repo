@@ -51,6 +51,10 @@ class Resolverhelper:
             g.set_runtime_setting(
                 f"last_resolved_release_title.{item_information['info']['trakt_show_id']}", release_title
             )
+            if stream_link:
+                from resources.lib.modules import clear_features
+
+                clear_features.remember_source(item_information, sources, release_title)
         return stream_link
 
     def close_window(self):
