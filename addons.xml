@@ -14,16 +14,16 @@
     </extension>
 </addon>
 
-<addon id="repository.nick" name="Nick's Kodi Repo" version="1.0.0" provider-name="Nick">
-    <extension point="xbmc.addon.repository" name="Nick's Kodi Repo">
+<addon id="repository.clear" name="Clear Repo" version="1.0.0" provider-name="Nick">
+    <extension point="xbmc.addon.repository" name="Clear Repo">
         <dir>
-            <info compressed="false">https://nickmier.github.io/clear-repo/addons.xml</info>
-            <checksum>https://nickmier.github.io/clear-repo/addons.xml.md5</checksum>
-            <datadir zip="true">https://nickmier.github.io/clear-repo/zips/</datadir>
+            <info compressed="false">https://raw.githubusercontent.com/NickMier/clear-repo/main/addons.xml</info>
+            <checksum>https://raw.githubusercontent.com/NickMier/clear-repo/main/addons.xml.md5</checksum>
+            <datadir zip="true">https://raw.githubusercontent.com/NickMier/clear-repo/main/zips/</datadir>
         </dir>
     </extension>
     <extension point="xbmc.addon.metadata">
-        <summary lang="en_GB">Nick's Kodi add-ons</summary>
+        <summary lang="en_GB">Clear Repo - Nick's Kodi add-ons</summary>
         <description lang="en_GB">Improved versions of popular Kodi add-ons, kept up to date automatically.</description>
         <platform>all</platform>
         <assets>

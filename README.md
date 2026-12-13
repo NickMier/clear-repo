@@ -1,20 +1,20 @@
-# Nick's Kodi Repo
+# Clear Repo
 
 ## One-off setup
-1. Rename `repository.nick` if you like (folder name and `id` in its addon.xml must match).
-2. In `repository.nick/addon.xml`, replace `NickMier` with your GitHub username.
-3. Replace `repository.nick/icon.png` with a proper 256x256 (or 512x512) icon.
+1. Rename `repository.clear` if you like (folder name and `id` in its addon.xml must match).
+2. `repository.clear/addon.xml` points at raw.githubusercontent.com/NickMier/clear-repo/main/ (NOT the github.io address - Kodi caches the github.io folder listing when you browse it as a source, which breaks repo updates).
+3. Replace `repository.clear/icon.png` with a proper 256x256 (or 512x512) icon.
 4. Create a public GitHub repo called `clear-repo`, push this folder to it.
 5. GitHub repo > Settings > Pages > Deploy from branch `main`, folder `/ (root)`.
 6. Run `python3 _repo_generator.py`, commit, push.
 
-Your repo is then at `https://NickMier.github.io/clear-repo/`.
+Install source (for the zip only): `https://nickmier.github.io/clear-repo/`.
 
 ## Installing in Kodi (you or anyone else)
 1. Settings > System > Add-ons > turn on **Unknown sources**.
-2. Settings > File manager > Add source > `https://NickMier.github.io/clear-repo/` > name it e.g. `nick`.
-3. Add-ons > Install from zip file > `nick` > `repository.nick-1.0.0.zip`.
-4. Add-ons > Install from repository > Nick's Kodi Repo > pick add-ons.
+2. Settings > File manager > Add source > `https://nickmier.github.io/clear-repo/` > name it e.g. `clear`.
+3. Add-ons > Install from zip file > `clear` > `repository.clear-1.0.0.zip`.
+4. Add-ons > Install from repository > Clear Repo > pick add-ons.
 
 ## Releasing an update
 1. Change the code in the add-on's folder.
