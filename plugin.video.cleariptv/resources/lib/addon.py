@@ -10525,6 +10525,42 @@ def _sync_target(name):
     return d + name if d else ""
 
 
+def _safe_path(p):
+    """Path for logs/messages without any user:password@ part."""
+    return re.sub(r"://[^/@]*@", "://", p or "")
+
+
+def _sync_ensure_dir():
+    """Create <sync folder>/ClearIPTV the same way ClearStream does (no
+    trailing slash for mkdirs). Raises with a clear reason on failure."""
+    folder = (addon.getSetting("sync_folder") or "").strip()
+    root = folder if folder.endswith(("/", "\\")) else folder + ("/" if "://" in folder else os.sep)
+    if not xbmcvfs.exists(root):
+        raise IOError(f"can't reach the sync folder {_safe_path(folder)}")
+    d = _sync_dir()
+    if not xbmcvfs.exists(d):
+        xbmcvfs.mkdirs(d.rstrip("/\\"))
+        if not xbmcvfs.exists(d):
+            raise IOError(f"can't create the ClearIPTV folder in {_safe_path(folder)}")
+
+
+def _sync_put(local_path, name):
+    """Copy a local file into the sync folder; falls back to writing the
+    bytes directly if Kodi's copy fails."""
+    target = _sync_target(name)
+    if xbmcvfs.copy(local_path, target):
+        return
+    with open(local_path, "rb") as src:
+        data = src.read()
+    f = xbmcvfs.File(target, "w")
+    try:
+        ok = f.write(bytearray(data))
+    finally:
+        f.close()
+    if not ok:
+        raise IOError(f"can't write {name} to {_safe_path(_sync_dir())}")
+
+
 _SYNC_PARENTAL_SETTINGS = {
     "hide_adult_categories",
     "enable_parental_control",
@@ -10602,10 +10638,8 @@ def sync_publish():
                 if os.path.isfile(fpath) and _sync_file_allowed(fname, include_history):
                     zf.write(fpath, fname)
                     count += 1
-        if not xbmcvfs.exists(_sync_dir()):
-            xbmcvfs.mkdirs(_sync_dir())
-        if not xbmcvfs.copy(tmp_zip, _sync_target(SYNC_ZIP)):
-            raise IOError("could not write to the sync folder")
+        _sync_ensure_dir()
+        _sync_put(tmp_zip, SYNC_ZIP)
         stamp = {
             "stamp": datetime.datetime.now().strftime("%Y%m%d%H%M%S") + uuid.uuid4().hex[:6],
             "from": xbmc.getInfoLabel("System.FriendlyName") or "Kodi",

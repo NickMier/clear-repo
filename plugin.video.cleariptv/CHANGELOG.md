@@ -1,5 +1,9 @@
 To disable changelog go to Tools/Settings/Update
 
+Version 1.3.2 (ClearIPTV)
+
+- Fix: sending the setup to an SMB sync folder could fail with "could not write"; the folder is now created the same way as ClearStream, with a fallback write and clearer error messages
+
 Version 1.3.1 (ClearIPTV)
 
 - Sync files now go in a ClearIPTV folder inside the chosen sync folder (same as ClearStream), so both add-ons can point at one shared folder

@@ -72,7 +72,7 @@ def sync(addon):
         profile = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
         remote = _remote_dir(addon)
         if not xbmcvfs.exists(remote):
-            xbmcvfs.mkdirs(remote)
+            xbmcvfs.mkdirs(remote.rstrip("/\\"))
         index = _read_remote_json(remote + INDEX)
         state_path = os.path.join(profile, STATE)
         try:
