@@ -3667,7 +3667,7 @@ msgid "Sync between devices"
 msgstr ""
 
 msgctxt "#30901"
-msgid "Sync folder (e.g. a shared folder on your NAS)"
+msgid "Sync folder (e.g. ClearSync on your NAS - a ClearStream folder is used inside it)"
 msgstr ""
 
 msgctxt "#30902"

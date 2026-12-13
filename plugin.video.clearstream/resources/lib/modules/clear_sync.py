@@ -115,7 +115,7 @@ def device():
 
 
 def _events_dir():
-    return _join(_folder(), "clearstream", "events") + ("/" if "://" in _folder() else os.sep)
+    return _join(_folder(), "ClearStream", "events") + ("/" if "://" in _folder() else os.sep)
 
 
 # --------------------------------------------------------------- recording --
@@ -328,7 +328,7 @@ def sync_now(refresh=False):
 
 # ------------------------------------------------------------------- setup --
 def _setup_target(name):
-    return _join(_folder(), "clearstream", name)
+    return _join(_folder(), "ClearStream", name)
 
 
 def publish_setup():
@@ -343,7 +343,7 @@ def publish_setup():
             if _share_providers():
                 for rel in _provider_files(profile):
                     zf.write(os.path.join(profile, rel), rel.replace(os.sep, "/"))
-        remote_dir = _join(_folder(), "clearstream")
+        remote_dir = _join(_folder(), "ClearStream")
         if not xbmcvfs.exists(remote_dir + ("/" if "://" in remote_dir else os.sep)):
             xbmcvfs.mkdirs(remote_dir)
         if not xbmcvfs.copy(tmp, _setup_target(SETUP_ZIP)):

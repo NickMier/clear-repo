@@ -136,7 +136,7 @@
   </extension>
 </addon>
 
-<addon id="plugin.video.cleariptv" name="ClearIPTV" version="1.3.0" provider-name="Nick (based on XStream Player by Pesicp)">
+<addon id="plugin.video.cleariptv" name="ClearIPTV" version="1.3.1" provider-name="Nick (based on XStream Player by Pesicp)">
     <requires>
         <import addon="xbmc.python" version="3.0.1"/>
         <import addon="script.module.requests" version="2.22.0"/>
@@ -161,7 +161,7 @@
     </extension>
 </addon>
 
-<addon id="plugin.video.clearstream" version="1.2.2" name="ClearStream" provider-name="Nick (based on Seren by Nixgates)">
+<addon id="plugin.video.clearstream" version="1.2.3" name="ClearStream" provider-name="Nick (based on Seren by Nixgates)">
     <requires>
         <import addon="xbmc.addon" version="17.9.910" />
         <import addon="xbmc.python" version="3.0.0" />
@@ -223,7 +223,7 @@
             <clearlogo>resources/images/clearstream-logo.png</clearlogo>
             <poster>resources/images/clearstream-poster.png</poster>
         </assets>
-        <news>ClearStream 1.2.2: lighter menu icons that read well on any skin, Trakt and debrid icons restyled to match. 1.2.1: fixes install (context menu add-on version). 1.2.0: Continue watching (resume on any TV), Family watchlist shared between devices, remembers your source choice per show, instant play for ready 4K/1080p sources, new-episode alerts, provider packages shared via the sync folder.</news>
+        <news>ClearStream 1.2.3: sync files go in a ClearStream folder inside the chosen sync folder (matches ClearIPTV). 1.2.2: lighter menu icons that read well on any skin, Trakt and debrid icons restyled to match. 1.2.1: fixes install (context menu add-on version). 1.2.0: Continue watching (resume on any TV), Family watchlist shared between devices, remembers your source choice per show, instant play for ready 4K/1080p sources, new-episode alerts, provider packages shared via the sync folder.</news>
     </extension>
 </addon>
 

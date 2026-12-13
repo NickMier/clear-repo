@@ -1,5 +1,9 @@
 To disable changelog go to Tools/Settings/Update
 
+Version 1.3.1 (ClearIPTV)
+
+- Sync files now go in a ClearIPTV folder inside the chosen sync folder (same as ClearStream), so both add-ons can point at one shared folder
+
 Version 1.3.0 (ClearIPTV)
 
 - New: hide groups by language in Settings > General: short codes at the start of a group name (NL, DE, FR) and full names anywhere in it (Germany, Latin America). Pick from what your provider uses, or type them separated by commas. Applies to live, films, series, search, On now and the Live TV channel list

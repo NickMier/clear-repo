@@ -10508,13 +10508,21 @@ _SYNC_SKIP_SETTINGS = {
 _SYNC_HISTORY_PREFIXES = ("watch_history_", "resume_points_")
 
 
-def _sync_target(name):
+SYNC_SUBFOLDER = "ClearIPTV"  # created inside the chosen folder (same as ClearStream)
+
+
+def _sync_dir():
     folder = (addon.getSetting("sync_folder") or "").strip()
     if not folder:
         return ""
     if "://" in folder:
-        return folder.rstrip("/") + "/" + name
-    return os.path.join(folder, name)
+        return folder.rstrip("/") + "/" + SYNC_SUBFOLDER + "/"
+    return os.path.join(folder, SYNC_SUBFOLDER) + os.sep
+
+
+def _sync_target(name):
+    d = _sync_dir()
+    return d + name if d else ""
 
 
 _SYNC_PARENTAL_SETTINGS = {
@@ -10594,6 +10602,8 @@ def sync_publish():
                 if os.path.isfile(fpath) and _sync_file_allowed(fname, include_history):
                     zf.write(fpath, fname)
                     count += 1
+        if not xbmcvfs.exists(_sync_dir()):
+            xbmcvfs.mkdirs(_sync_dir())
         if not xbmcvfs.copy(tmp_zip, _sync_target(SYNC_ZIP)):
             raise IOError("could not write to the sync folder")
         stamp = {
