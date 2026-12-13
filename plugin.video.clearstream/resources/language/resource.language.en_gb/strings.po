@@ -3661,3 +3661,67 @@ msgstr "Sorry, {} type sources are not available for downloading"
 msgctxt "#30486"
 msgid "Seeds"
 msgstr "Seeds"
+
+msgctxt "#30900"
+msgid "Sync between devices"
+msgstr ""
+
+msgctxt "#30901"
+msgid "Sync folder (e.g. a shared folder on your NAS)"
+msgstr ""
+
+msgctxt "#30902"
+msgid "Share watched status, resume points and search history"
+msgstr ""
+
+msgctxt "#30903"
+msgid "Send this device's setup to the sync folder"
+msgstr ""
+
+msgctxt "#30904"
+msgid "Get the setup from the sync folder now"
+msgstr ""
+
+msgctxt "#30905"
+msgid "Keep this device's setup updated automatically"
+msgstr ""
+
+msgctxt "#30906"
+msgid "Sync now"
+msgstr ""
+
+msgctxt "#30907"
+msgid "Activity"
+msgstr ""
+
+msgctxt "#30908"
+msgid "Setup"
+msgstr ""
+
+msgctxt "#30912"
+msgid "Choose a sync folder first (Settings > Sync between devices)."
+msgstr ""
+
+msgctxt "#30913"
+msgid "Setup sent to the sync folder"
+msgstr ""
+
+msgctxt "#30914"
+msgid "Couldn't sync with the sync folder."
+msgstr ""
+
+msgctxt "#30915"
+msgid "No shared setup found yet. Use 'Send this device's setup' on your main device first."
+msgstr ""
+
+msgctxt "#30916"
+msgid "Setup updated from {}"
+msgstr ""
+
+msgctxt "#30917"
+msgid "Synced: {} change(s) from other devices"
+msgstr ""
+
+msgctxt "#30918"
+msgid "Debrid accounts and settings are shared. Trakt sign-ins are not: sign in to Trakt on each device if you use it."
+msgstr ""

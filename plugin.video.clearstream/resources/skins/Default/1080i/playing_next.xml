@@ -25,7 +25,7 @@
 			<!-- Thumb -->
 			<control type="group">
 				<control type="image">
-					<texture colordiffuse="FF12A0C7">$INFO[Window.Property(texture.white)]</texture>
+					<texture colordiffuse="FFB45CFF">$INFO[Window.Property(texture.white)]</texture>
 					<visible>String.IsEmpty(Window.Property(item.art.landscape)) + String.IsEmpty(Window.Property(item.art.fanart)) + String.IsEmpty(Window.Property(item.art.thumb))</visible>
 				</control>
 

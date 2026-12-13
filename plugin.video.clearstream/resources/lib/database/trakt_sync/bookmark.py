@@ -11,9 +11,17 @@ class TraktSyncDatabase(trakt_sync.TraktSyncDatabase):
             "REPLACE INTO bookmarks Values (?, ?, ?, ?, ?)",
             (trakt_id, time_in_seconds, percent_played, media_type, paused_at),
         )
+        from resources.lib.modules import clear_sync
+
+        clear_sync.record(
+            "bm_set", id=trakt_id, time=time_in_seconds, pct=percent_played, type=media_type, at=str(paused_at)
+        )
 
     def remove_bookmark(self, trakt_id):
         self.execute_sql("DELETE FROM bookmarks WHERE trakt_id=?", (trakt_id,))
+        from resources.lib.modules import clear_sync
+
+        clear_sync.record("bm_del", id=trakt_id)
 
     def get_all_bookmark_items(self, mediatype):
         if mediatype == "episode":

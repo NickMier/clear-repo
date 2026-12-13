@@ -29,7 +29,40 @@ def dispatch(params):
     if action is None:
         from resources.lib.gui import homeMenu
 
+        # Pick up activity from other devices when ClearStream opens (at most
+        # once a minute; the service also does this every 2 minutes).
+        try:
+            import time as _time
+            import xbmcgui as _xbmcgui
+            from resources.lib.modules import clear_sync
+
+            _win = _xbmcgui.Window(10000)
+            _last = float(_win.getProperty("clearstream.sync.last") or 0)
+            if clear_sync.activity_enabled() and _time.time() - _last > 60:
+                _win.setProperty("clearstream.sync.last", str(_time.time()))
+                clear_sync.sync_now()
+        except Exception as _e:
+            g.log(f"ClearSync on open failed: {_e}", "warning")
+
         homeMenu.Menus().home()
+
+    elif action == "clearSyncPublish":
+        from resources.lib.modules import clear_sync
+
+        clear_sync.publish_setup()
+
+    elif action == "clearSyncPull":
+        from resources.lib.modules import clear_sync
+
+        clear_sync.pull_setup(auto=False)
+
+    elif action == "clearSyncNow":
+        from resources.lib.modules import clear_sync
+
+        n = clear_sync.sync_now(refresh=True)
+        import xbmcgui as _xbmcgui
+
+        _xbmcgui.Dialog().notification(g.ADDON_NAME, g.get_language_string(30917).format(n), time=3000)
 
     elif action == "genericEndpoint":
         if mediatype == "movies":

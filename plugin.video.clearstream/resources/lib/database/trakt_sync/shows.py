@@ -49,6 +49,9 @@ class TraktSyncDatabase(trakt_sync.TraktSyncDatabase):
             (watched, self._get_datetime_now() if watched > 0 else None, show_id),
         )
         self._update_shows_statistics_from_show_id(show_id)
+        from resources.lib.modules import clear_sync
+
+        clear_sync.record("show_watched", show=show_id, v=watched)
 
     @guard_against_none()
     def mark_season_watched(self, show_id, season, watched):
@@ -74,6 +77,9 @@ class TraktSyncDatabase(trakt_sync.TraktSyncDatabase):
             ),
         )
         self._update_shows_statistics_from_show_id(show_id)
+        from resources.lib.modules import clear_sync
+
+        clear_sync.record("season_watched", show=show_id, s=season, v=watched)
 
     @guard_against_none()
     def mark_show_collected(self, show_id, collected):
@@ -156,16 +162,23 @@ class TraktSyncDatabase(trakt_sync.TraktSyncDatabase):
         if datetime_column is None:
             # Just in case we forgot any methods that call this
             raise ValueError
+        now = self._get_datetime_now()
         self.execute_sql(
             f"UPDATE episodes SET {column}=?, {datetime_column}=? WHERE trakt_show_id=? AND season=? AND number=?",
             (
                 value,
-                self._get_datetime_now() if value > 0 else None,
+                now if value > 0 else None,
                 show_id,
                 season,
                 number,
             ),
         )
+        if column == "watched":
+            from resources.lib.modules import clear_sync
+
+            clear_sync.record(
+                "ep_watched" if value > 0 else "ep_unwatched", show=show_id, s=season, n=number, at=str(now)
+            )
         self._update_shows_statistics_from_show_id(show_id)
 
     @guard_against_none(list)

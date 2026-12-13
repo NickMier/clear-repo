@@ -46,7 +46,11 @@ try:
     xbmc.executebuiltin('RunPlugin("plugin://plugin.video.clearstream/?action=torrentCacheCleanup")')
 
     g.wait_for_abort(30)  # Sleep for a half a minute to allow widget loads to complete.
-    while not monitor.abortRequested():
+    from resources.lib.modules import clear_sync
+
+    clear_sync.service_tick(first=True)
+    stop = False
+    while not monitor.abortRequested() and not stop:
         xbmc.executebuiltin('RunPlugin("plugin://plugin.video.clearstream/?action=runMaintenance")')
         if not g.wait_for_abort(15):  # Sleep to make sure tokens refreshed during maintenance
             xbmc.executebuiltin('RunPlugin("plugin://plugin.video.clearstream/?action=syncTraktActivities")')
@@ -54,8 +58,16 @@ try:
             xbmc.executebuiltin('RunPlugin("plugin://plugin.video.clearstream/?action=cleanOrphanedMetadata")')
         if not g.wait_for_abort(15):  # Sleep to make sure we don't possibly clobber settings
             xbmc.executebuiltin('RunPlugin("plugin://plugin.video.clearstream/?action=updateLocalTimezone")')
-        if g.wait_for_abort(60 * randint(13, 17)):
-            break
+        # Long sleep between maintenance runs, broken into 2-minute steps so
+        # activity from other devices (sync folder) arrives promptly.
+        remaining = 60 * randint(13, 17)
+        while remaining > 0:
+            step = min(120, remaining)
+            if g.wait_for_abort(step):
+                stop = True
+                break
+            remaining -= step
+            clear_sync.service_tick()
 finally:
     del monitor
     g.deinit()

@@ -1,0 +1,409 @@
+# -*- coding: utf-8 -*-
+"""ClearStream: share activity and setup between devices via a sync folder.
+
+Activity (watched / unwatched, resume points, search history) is shared as a
+small event log. Each device only ever writes its own file
+(<folder>/clearstream/events/<device>.jsonl), so devices never overwrite one
+another. Every device reads the others' logs and replays anything new, oldest
+first, so the most recent action wins (watch on one box, unwatch on another:
+whichever happened last is what every box ends up with).
+
+Setup (settings, debrid accounts) is published once from a main device and
+pulled by the others, like ClearIPTV. Trakt sign-ins are never copied: Trakt
+replaces its token on every refresh, so sharing one would sign the other
+devices out. Each device signs in to Trakt itself (if you use Trakt at all).
+"""
+import json
+import os
+import threading
+import time
+import uuid
+import zipfile
+import xml.etree.ElementTree as ET
+
+import xbmc
+import xbmcgui
+import xbmcvfs
+
+from resources.lib.modules.globals import g
+
+_KEEP_EVENTS = 5000
+_PENDING_MAX_AGE = 60 * 86400
+_tls = threading.local()
+_io_lock = threading.Lock()
+
+SETUP_ZIP = "clearstream-setup.zip"
+SETUP_STAMP = "clearstream-setup.json"
+# Never copied between devices
+_SETUP_SKIP_PREFIXES = ("clearsync.",)
+_SETUP_SKIP = {
+    "trakt.auth",
+    "trakt.refresh",
+    "trakt.expires",
+    "trakt.username",
+    "trakt.user_id",
+}
+
+
+# ----------------------------------------------------------------- helpers --
+def _log(msg, level="info"):
+    g.log(f"ClearSync: {msg}", level)
+
+
+def _folder():
+    return (g.get_setting("clearsync.folder") or "").strip()
+
+
+def activity_enabled():
+    return bool(_folder()) and g.get_bool_setting("clearsync.shareActivity")
+
+
+def _join(base, *parts):
+    if "://" in base:
+        return base.rstrip("/") + "/" + "/".join(parts)
+    return os.path.join(base, *parts)
+
+
+def _local(name):
+    base = xbmcvfs.translatePath(g.ADDON_USERDATA_PATH)
+    if not os.path.exists(base):
+        os.makedirs(base)
+    return os.path.join(base, name)
+
+
+def _read_json(path, default):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def _write_json(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+def _remote_read_text(path):
+    if not xbmcvfs.exists(path):
+        return None
+    f = xbmcvfs.File(path)
+    try:
+        return f.read()
+    finally:
+        f.close()
+
+
+def _remote_write_text(path, text):
+    f = xbmcvfs.File(path, "w")
+    try:
+        return f.write(text)
+    finally:
+        f.close()
+
+
+def device():
+    path = _local("clearsync_device.json")
+    d = _read_json(path, None)
+    if not d or not d.get("id"):
+        d = {"id": uuid.uuid4().hex[:12]}
+        _write_json(path, d)
+    d["name"] = xbmc.getInfoLabel("System.FriendlyName") or "Kodi"
+    return d
+
+
+def _events_dir():
+    return _join(_folder(), "clearstream", "events") + ("/" if "://" in _folder() else os.sep)
+
+
+# --------------------------------------------------------------- recording --
+def record(event_type, **data):
+    """Called by the database layer whenever the user's activity changes."""
+    if getattr(_tls, "applying", False) or not activity_enabled():
+        return
+    try:
+        with _io_lock:
+            meta = _read_json(_local("clearsync_outbox_meta.json"), {"seq": 0})
+            meta["seq"] += 1
+            ev = {"t": event_type, "seq": meta["seq"], "ts": time.time(), **data}
+            path = _local("clearsync_outbox.jsonl")
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(ev) + "\n")
+            _write_json(_local("clearsync_outbox_meta.json"), meta)
+            _compact_outbox(path)
+        t = threading.Thread(target=_push_quietly)
+        t.daemon = True
+        t.start()
+    except Exception as e:
+        _log(f"record failed: {e}", "warning")
+
+
+def _compact_outbox(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            lines = f.readlines()
+        if len(lines) > _KEEP_EVENTS * 1.2:
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                f.writelines(lines[-_KEEP_EVENTS:])
+            os.replace(path + ".tmp", path)
+    except OSError:
+        pass
+
+
+def _push_quietly():
+    try:
+        push()
+    except Exception as e:
+        _log(f"push failed: {e}", "warning")
+
+
+def push():
+    if not activity_enabled():
+        return
+    path = _local("clearsync_outbox.jsonl")
+    if not os.path.exists(path):
+        return
+    remote = _events_dir()
+    if not xbmcvfs.exists(remote):
+        xbmcvfs.mkdirs(remote)
+    with _io_lock:
+        xbmcvfs.copy(path, remote + device()["id"] + ".jsonl")
+
+
+# ----------------------------------------------------------------- pulling --
+def pull():
+    """Replay new events from the other devices. Returns number applied."""
+    if not activity_enabled():
+        return 0
+    remote = _events_dir()
+    if not xbmcvfs.exists(remote):
+        return 0
+    me = device()["id"]
+    state = _read_json(_local("clearsync_state.json"), {})
+    _dirs, files = xbmcvfs.listdir(remote)
+    new_events = []
+    for name in files:
+        if not name.endswith(".jsonl") or name[:-6] == me:
+            continue
+        dev = name[:-6]
+        text = _remote_read_text(remote + name) or ""
+        last = state.get(dev, 0)
+        top = last
+        for line in text.splitlines():
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if ev.get("seq", 0) > last:
+                new_events.append(ev)
+                top = max(top, ev["seq"])
+        state[dev] = top
+    pending = _read_json(_local("clearsync_pending.json"), [])
+    queue = sorted(pending + new_events, key=lambda e: e.get("ts", 0))
+    applied, still_pending = 0, []
+    for ev in queue:
+        result = _apply(ev)
+        if result:
+            applied += 1
+        elif result is None and time.time() - ev.get("ts", 0) < _PENDING_MAX_AGE:
+            still_pending.append(ev)  # item not in this device's library yet
+    _write_json(_local("clearsync_state.json"), state)
+    _write_json(_local("clearsync_pending.json"), still_pending[-_KEEP_EVENTS:])
+    if applied:
+        _log(f"applied {applied} change(s) from other devices")
+    return applied
+
+
+def _apply(ev):
+    """True = applied, None = can't yet (retry later), False = drop."""
+    from resources.lib.database.trakt_sync import shows as shows_db
+    from resources.lib.database.trakt_sync import bookmark as bm_db
+    from resources.lib.database.searchHistory import SearchHistory
+
+    t = ev.get("t")
+    _tls.applying = True
+    try:
+        if t in ("movie_watched", "movie_unwatched"):
+            db = shows_db.TraktSyncDatabase()
+            if not db.fetchone("SELECT trakt_id FROM movies WHERE trakt_id=?", (ev["id"],)):
+                return None
+            if t == "movie_watched":
+                db.execute_sql(
+                    "UPDATE movies SET watched=CASE WHEN watched>0 THEN watched ELSE 1 END, last_watched_at=? WHERE trakt_id=?",
+                    (ev.get("at"), ev["id"]),
+                )
+            else:
+                db.execute_sql("UPDATE movies SET watched=0, last_watched_at=NULL WHERE trakt_id=?", (ev["id"],))
+            return True
+        if t in ("ep_watched", "ep_unwatched"):
+            db = shows_db.TraktSyncDatabase()
+            q = "SELECT trakt_id FROM episodes WHERE trakt_show_id=? AND season=? AND number=?"
+            args = (ev["show"], ev["s"], ev["n"])
+            if not db.fetchone(q, args):
+                db._mill_if_needed([{"trakt_id": ev["show"]}])  # fetch the show's episodes
+                if not db.fetchone(q, args):
+                    return None
+            if t == "ep_watched":
+                db.execute_sql(
+                    "UPDATE episodes SET watched=CASE WHEN watched>0 THEN watched ELSE 1 END, last_watched_at=? "
+                    "WHERE trakt_show_id=? AND season=? AND number=?",
+                    (ev.get("at"),) + args,
+                )
+            else:
+                db.execute_sql(
+                    "UPDATE episodes SET watched=0, last_watched_at=NULL WHERE trakt_show_id=? AND season=? AND number=?",
+                    args,
+                )
+            db._update_shows_statistics_from_show_id(ev["show"])
+            return True
+        if t == "show_watched":
+            shows_db.TraktSyncDatabase().mark_show_watched(ev["show"], ev["v"])
+            return True
+        if t == "season_watched":
+            shows_db.TraktSyncDatabase().mark_season_watched(ev["show"], ev["s"], ev["v"])
+            return True
+        if t == "bm_set":
+            db = bm_db.TraktSyncDatabase()
+            cur = db.get_bookmark(ev["id"])
+            if cur and str(cur.get("paused_at", "")) > str(ev.get("at", "")):
+                return True  # this device has a newer position already
+            db.execute_sql(
+                "REPLACE INTO bookmarks Values (?, ?, ?, ?, ?)",
+                (ev["id"], ev["time"], ev["pct"], ev["type"], ev.get("at")),
+            )
+            return True
+        if t == "bm_del":
+            bm_db.TraktSyncDatabase().execute_sql("DELETE FROM bookmarks WHERE trakt_id=?", (ev["id"],))
+            return True
+        if t == "search_add":
+            SearchHistory().execute_sql("REPLACE INTO search_history Values (?,?)", (ev["type"], ev["value"]))
+            return True
+        if t == "search_del":
+            SearchHistory().execute_sql(
+                "DELETE FROM search_history where type = ? and value = ?", (ev["type"], ev["value"])
+            )
+            return True
+        if t == "search_clear":
+            if ev.get("type"):
+                SearchHistory().execute_sql("DELETE FROM search_history where type = ?", (ev["type"],))
+            else:
+                SearchHistory().execute_sql("DELETE FROM search_history")
+            return True
+        return False
+    except Exception as e:
+        _log(f"couldn't apply {t}: {e}", "warning")
+        return None
+    finally:
+        _tls.applying = False
+
+
+def sync_now(refresh=False):
+    """Push this device's changes and pull everyone else's."""
+    if not activity_enabled():
+        return 0
+    push()
+    n = pull()
+    if n and refresh:
+        g.container_refresh()
+    return n
+
+
+# ------------------------------------------------------------------- setup --
+def _setup_target(name):
+    return _join(_folder(), "clearstream", name)
+
+
+def publish_setup():
+    if not _folder():
+        xbmcgui.Dialog().ok(g.ADDON_NAME, g.get_language_string(30912))
+        return
+    profile = xbmcvfs.translatePath(g.ADDON_USERDATA_PATH)
+    tmp = _local("clearstream-setup-out.zip")
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.write(os.path.join(profile, "settings.xml"), "settings.xml")
+        remote_dir = _join(_folder(), "clearstream")
+        if not xbmcvfs.exists(remote_dir + ("/" if "://" in remote_dir else os.sep)):
+            xbmcvfs.mkdirs(remote_dir)
+        if not xbmcvfs.copy(tmp, _setup_target(SETUP_ZIP)):
+            raise IOError("couldn't write to the sync folder")
+        stamp = {
+            "stamp": time.strftime("%Y%m%d%H%M%S") + uuid.uuid4().hex[:6],
+            "from": device()["name"],
+            "version": g.VERSION,
+        }
+        _remote_write_text(_setup_target(SETUP_STAMP), json.dumps(stamp))
+        _write_json(_local("clearsync_setup_applied.json"), stamp)
+        xbmcgui.Dialog().notification(g.ADDON_NAME, g.get_language_string(30913), time=3000)
+    except Exception as e:
+        _log(f"publish failed: {e}", "error")
+        xbmcgui.Dialog().ok(g.ADDON_NAME, f"{g.get_language_string(30914)}\n\n{e}")
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
+def pull_setup(auto=False):
+    if not _folder():
+        if not auto:
+            xbmcgui.Dialog().ok(g.ADDON_NAME, g.get_language_string(30912))
+        return False
+    try:
+        remote = json.loads(_remote_read_text(_setup_target(SETUP_STAMP)) or "{}")
+    except ValueError:
+        remote = {}
+    if not remote.get("stamp"):
+        if not auto:
+            xbmcgui.Dialog().ok(g.ADDON_NAME, g.get_language_string(30915))
+        return False
+    local = _read_json(_local("clearsync_setup_applied.json"), {})
+    if auto and local.get("stamp") == remote["stamp"]:
+        return False
+    tmp = _local("clearstream-setup-in.zip")
+    try:
+        if not xbmcvfs.copy(_setup_target(SETUP_ZIP), tmp):
+            raise IOError("couldn't read the shared setup")
+        with zipfile.ZipFile(tmp, "r") as zf:
+            root = ET.fromstring(zf.read("settings.xml"))
+        changed = 0
+        for el in root.iter("setting"):
+            sid = el.get("id")
+            if not sid or sid in _SETUP_SKIP or sid.startswith(_SETUP_SKIP_PREFIXES):
+                continue
+            val = (el.text or "").strip()
+            if g.get_setting(sid) != val:
+                g.set_setting(sid, val)
+                changed += 1
+        _write_json(_local("clearsync_setup_applied.json"), remote)
+        _log(f"setup from {remote.get('from')}: {changed} setting(s) changed")
+        xbmcgui.Dialog().notification(
+            g.ADDON_NAME, g.get_language_string(30916).format(remote.get("from", "")), time=3000
+        )
+        return True
+    except Exception as e:
+        _log(f"pull setup failed: {e}", "error")
+        if not auto:
+            xbmcgui.Dialog().ok(g.ADDON_NAME, f"{g.get_language_string(30914)}\n\n{e}")
+        return False
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
+def service_tick(first=False):
+    """Run from the background service every couple of minutes."""
+    try:
+        if g.get_bool_setting("clearsync.autoSetup"):
+            pull_setup(auto=True)  # cheap: only reads a small stamp file
+        if xbmc.Player().isPlaying() and not first:
+            push()  # stay light while something is playing
+            return
+        sync_now()
+    except Exception as e:
+        _log(f"service tick failed: {e}", "warning")

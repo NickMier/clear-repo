@@ -983,8 +983,10 @@ class GlobalVariables:
         :rtype:str
         """
         color = self.get_setting("general.displayColor")
-        if not color or color == "None" or color == "inherit":
-            color = self._try_get_color_from_skin() or "deepskyblue"
+        if not color or color == "None":
+            color = "FFB45CFF"  # ClearStream violet (Clear brand)
+        elif color == "inherit":
+            color = self._try_get_color_from_skin() or "FFB45CFF"
 
         return color
 

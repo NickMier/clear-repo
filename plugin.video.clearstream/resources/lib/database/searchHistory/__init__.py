@@ -44,6 +44,9 @@ class SearchHistory(Database):
         :rtype: None
         """
         self.execute_sql("REPLACE INTO search_history Values (?,?)", (media_type, search_string))
+        from resources.lib.modules import clear_sync
+
+        clear_sync.record("search_add", type=media_type, value=search_string)
 
     def remove_search_history(self, media_type, search_string):
         """
@@ -59,6 +62,9 @@ class SearchHistory(Database):
             "DELETE FROM search_history where type = ? and value = ?",
             (media_type, search_string),
         )
+        from resources.lib.modules import clear_sync
+
+        clear_sync.record("search_del", type=media_type, value=search_string)
 
     def clear_search_history(self, media_type=None):
         """
@@ -69,6 +75,9 @@ class SearchHistory(Database):
         :rtype: None
         """
         if xbmcgui.Dialog().yesno(g.ADDON_NAME, g.get_language_string(30207)):
+            from resources.lib.modules import clear_sync
+
+            clear_sync.record("search_clear", type=media_type)
             if media_type is not None:
                 self.execute_sql("DELETE FROM search_history where type = ?", (media_type,))
                 g.container_refresh()

@@ -105,10 +105,15 @@ class TraktSyncDatabase(trakt_sync.TraktSyncDatabase):
         if datetime_column is None:
             # Just in case we forgot any methods that call this
             raise TypeError("NoneType Error: Date Time Column")
+        now = self._get_datetime_now()
         self.execute_sql(
             f"UPDATE movies SET {column}=?, {datetime_column}=? WHERE trakt_id=?",
-            (value, self._get_datetime_now() if value > 0 else None, trakt_id),
+            (value, now if value > 0 else None, trakt_id),
         )
+        if column == "watched":
+            from resources.lib.modules import clear_sync
+
+            clear_sync.record("movie_watched" if value > 0 else "movie_unwatched", id=trakt_id, at=str(now))
 
     def _fetch_movie_summary(self, trakt_id):
         return self.trakt_api.get_json_cached(f"movies/{trakt_id}", extended=True)

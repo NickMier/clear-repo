@@ -308,6 +308,64 @@
 				</setting>
 			</group>
 		</category>
+		<category id="clearsync" label="30900" help="30918">
+			<group id="1" label="30908">
+				<setting id="clearsync.folder" type="path" label="30901" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<sources>files</sources>
+						<writable>true</writable>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="button" format="path">
+						<heading>30901</heading>
+					</control>
+				</setting>
+				<setting id="clearsync.publish" type="action" label="30903" help="30918">
+					<level>0</level>
+					<data>RunPlugin(plugin://plugin.video.clearstream/?action=clearSyncPublish)</data>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="button" format="action">
+						<close>true</close>
+					</control>
+				</setting>
+				<setting id="clearsync.pull" type="action" label="30904" help="30918">
+					<level>0</level>
+					<data>RunPlugin(plugin://plugin.video.clearstream/?action=clearSyncPull)</data>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="button" format="action">
+						<close>true</close>
+					</control>
+				</setting>
+				<setting id="clearsync.autoSetup" type="boolean" label="30905" help="">
+					<level>0</level>
+					<default>false</default>
+					<control type="toggle"/>
+				</setting>
+			</group>
+			<group id="2" label="30907">
+				<setting id="clearsync.shareActivity" type="boolean" label="30902" help="">
+					<level>0</level>
+					<default>false</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="clearsync.syncNow" type="action" label="30906" help="">
+					<level>0</level>
+					<data>RunPlugin(plugin://plugin.video.clearstream/?action=clearSyncNow)</data>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="button" format="action">
+						<close>true</close>
+					</control>
+				</setting>
+			</group>
+		</category>
 		<category id="themes" label="30199" help="">
 			<group id="1" label="30595">
 				<setting id="general.displayColor" type="string" label="30103" help="">
