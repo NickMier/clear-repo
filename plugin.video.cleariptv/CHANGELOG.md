@@ -1,5 +1,9 @@
 To disable changelog go to Tools/Settings/Update
 
+Version 1.3.4 (ClearIPTV)
+
+- Fix: films and episodes opened from lists that don't say what they are (M3U groups, search, All channels) were played as live TV: no pause button, no resume, and it could crash Kodi. They are now recognised from the stream address and play as normal videos
+
 Version 1.3.3 (ClearIPTV)
 
 - Sync subfolder is lower case (cleariptv), matching ClearStream (clearstream)

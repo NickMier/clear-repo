@@ -2163,8 +2163,33 @@ def _timeshift_enabled():
     return bool(xbmc.getCondVisibility("System.AddonIsEnabled(inputstream.ffmpegdirect)"))
 
 
+_VOD_EXTENSIONS = (".mp4", ".mkv", ".avi", ".mov", ".m4v", ".wmv", ".flv", ".webm", ".mpg", ".mpeg", ".divx", ".vob")
+
+
+def _looks_like_vod(url):
+    """Films/series links: Xtream /movie/ or /series/ paths, or a video file
+    extension. Live channels are /live/, .ts or .m3u8."""
+    path = (url or "").split("|")[0].split("?")[0].lower()
+    if re.search(r"/(movie|movies|series|vod)/", path):
+        return True
+    return path.endswith(_VOD_EXTENSIONS)
+
+
+def _infer_stype(url, stype):
+    """Some lists don't say what they're playing; never treat a film or an
+    episode as a live channel (that hides pause and breaks resume)."""
+    if stype == "live" and _looks_like_vod(url):
+        return "series" if "/series/" in (url or "").lower() else "movie"
+    return stype
+
+
 def _set_live_props(li):
     li.setContentLookup(False)
+    try:
+        if _looks_like_vod(li.getPath()):
+            return  # a film/episode in a live list: play it as a normal video
+    except Exception:
+        pass
     # Tell Kodi what kind of stream this is up front. Without it the player
     # sees "x-directory/normal" and spends a long time probing before the
     # picture starts.
@@ -2202,6 +2227,7 @@ def play_stream(
     stream_ref="",
 ):
     pnum = profile_num if profile_num is not None else pm.active
+    stype = _infer_stype(play_url, stype)
     li = xbmcgui.ListItem(path=play_url)
     li.setProperty("IsPlayable", "true")
     info_tag = li.getVideoInfoTag()
