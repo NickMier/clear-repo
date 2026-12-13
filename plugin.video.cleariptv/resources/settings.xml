@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
 <settings>
     <category label="General settings">
+        <setting label="Provider accounts (status, expiry, connections)" type="action" id="account_overview_btn" action="RunPlugin(plugin://plugin.video.cleariptv/?mode=account_overview)"/>
         <setting label="Interface Language" type="labelenum" id="interface_language" default="English" values="English|Hrvatski|Deutsch|Français|Español|Italiano|Português|Русский|Polski|Arabian|Čeština|Nederlands|Ελληνικά|Magyar|Română|Svenska"/>
         <setting label="Active PVR Profile" type="labelenum" id="active_pvr_profile" default="Profile 1" values="Profile 1|Profile 2|Profile 3|Profile 4|Profile 5|Profile 6|Profile 7|Profile 8|Profile 9|Profile 10" visible="false"/>
         <setting type="lsep" label="Pagination"/>
@@ -179,6 +180,12 @@
         <setting label="Stream timeout (seconds)" type="slider" id="stream_timeout" default="15" range="5,1,60"/>
         <setting label="Custom User-Agent" type="text" id="custom_user_agent" default=""/>
         <setting label="Use InputStream Adaptive" type="bool" id="use_inputstream_adaptive" default="false"/>
+        <setting type="lsep" label="Live TV"/>
+        <setting label="Pause and rewind live TV" type="bool" id="live_timeshift" default="true"/>
+        <setting label="Reconnect automatically if a channel freezes or drops" type="bool" id="stream_auto_reconnect" default="true"/>
+        <setting label="Show Last and Previous channel in the menu" type="bool" id="show_last_channel" default="true"/>
+        <setting label="Start the last channel when Kodi starts" type="bool" id="autoplay_last_channel" default="false"/>
+        <setting label="Show 'On now' in the menu" type="bool" id="show_on_now" default="true"/>
         <setting type="lsep" label="Buffer"/>
         <setting label="Enable buffering" type="bool" id="buffer_fix_enabled" default="true"/>
         <setting label="Buffer size (MB)" type="labelenum" id="buffer_size_mb" default="100" values="20|50|100|200|500" enable="eq(-1,true)"/>
@@ -273,7 +280,8 @@
         <setting label="Send this device's setup to the sync folder" type="action" id="sync_publish_btn" action="RunPlugin(plugin://plugin.video.cleariptv/?mode=sync_publish)" option="close"/>
         <setting label="Get the setup from the sync folder now" type="action" id="sync_pull_btn" action="RunPlugin(plugin://plugin.video.cleariptv/?mode=sync_pull)" option="close"/>
         <setting label="Keep this device updated automatically" type="bool" id="sync_auto" default="false"/>
-        <setting label="Also share watch history and resume points" type="bool" id="sync_include_history" default="false"/>
+        <setting label="Share watched status, resume points and history live" type="bool" id="share_watched" default="false"/>
+        <setting label="Keep this device's own parental controls and hidden categories" type="bool" id="sync_keep_parental" default="false"/>
     </category>
     <category label="Updates">
         <setting label="Current version" type="text" id="current_version_display" default="" enable="false"/>

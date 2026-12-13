@@ -527,6 +527,20 @@ class EPG:
             as_str.setdefault(str(cid), cid)
         self._id_index = (lower, as_str, list(lower.items()), {}, id(self.programs))
 
+    def find_channel_strict(self, channel_id, channel_name=""):
+        """Exact matches only (id, case-insensitive name, numeric id): no slow
+        partial-name scan. Used when checking thousands of channels at once."""
+        if channel_id and channel_id in self.programs:
+            return channel_id
+        if self._id_index is None or self._id_index[4] != id(self.programs):
+            self._build_id_index()
+        lower, as_str = self._id_index[0], self._id_index[1]
+        if channel_name and channel_name.lower() in lower:
+            return lower[channel_name.lower()]
+        if channel_id and str(channel_id) in as_str:
+            return as_str[str(channel_id)]
+        return None
+
     def _find_channel_id(self, channel_id, channel_name=""):
         if not channel_id and not channel_name:
             return None

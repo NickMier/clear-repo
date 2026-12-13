@@ -1,5 +1,16 @@
 To disable changelog go to Tools/Settings/Update
 
+Version 1.2.0 (ClearIPTV)
+
+- Pause and rewind live TV (in ClearIPTV and Kodi's Live TV section)
+- 'On now': what's on across all your channels, in one fast list
+- Last channel and Previous channel at the top of the menu; optional auto-play on Kodi start
+- Stream health: frozen or dropped channels reconnect quietly (up to 3 tries)
+- Provider accounts panel in settings: status, expiry and connections for every profile
+- Shared watched status, resume points and history between devices via the sync folder
+- Option to keep each device's own parental controls and hidden categories when syncing
+- Account expiry warning never shows while something is playing
+
 Version 1.1.0 (ClearIPTV)
 
 - Faster category pages: each category is cached in its own small file

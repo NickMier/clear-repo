@@ -624,7 +624,7 @@ def _m3u_safe(val):
     return val.strip()
 
 
-def build_m3u_content(channels):
+def build_m3u_content(channels, timeshift=False):
     lines = ["#EXTM3U"]
     # Reconnect parameters for ffmpegdirect - critical for radio stream stability
     reconnect_opts = (
@@ -665,7 +665,8 @@ def build_m3u_content(channels):
         # Add inputstream.ffmpegdirect property BEFORE URL for all streams
         lines.append("#KODIPROP:inputstream=inputstream.ffmpegdirect")
         lines.append("#KODIPROP:inputstream.ffmpegdirect.is_realtime_stream=true")
-        if is_radio:
+        if is_radio or timeshift:
+            # timeshift = pause and rewind live TV in Kodi's Live TV section
             lines.append("#KODIPROP:inputstream.ffmpegdirect.stream_mode=timeshift")
         else:
             lines.append("#KODIPROP:inputstream.ffmpegdirect.stream_mode=live")

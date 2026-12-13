@@ -25,6 +25,7 @@ from history import WatchHistory, ResumePoints, WatchedMovies, WatchedEpisodes
 from profiles import ProfileManager, RefreshTracker
 from tmdb import TMDB
 from lang import _t
+import watched_sync
 
 # --- Speed: hand each page to Kodi in one batch -----------------------------
 # Adding list items one by one costs a Python->Kodi round trip per item.
@@ -506,9 +507,18 @@ def _run_one_time_bootstrap():
         pvr_osd = addon.getSetting("pvr_osd_navigation") or "false"
         pvr_left = addon.getSetting("pvr_left_channels") or "true"
         pvr_right = addon.getSetting("pvr_right_guide") or "true"
-        signature = f"{addon_version}|{buf_enabled}|{buf_size}|{buf_read}|{pvr_osd}|{pvr_left}|{pvr_right}"
+        timeshift = "on" if _timeshift_enabled() else "off"
+        signature = f"{addon_version}|{buf_enabled}|{buf_size}|{buf_read}|{pvr_osd}|{pvr_left}|{pvr_right}|{timeshift}"
         if prev == signature:
             return
+        # Pause/rewind setting is baked into the PVR channel list: rebuild it
+        if prev and prev.rsplit("|", 1)[-1] != timeshift:
+            try:
+                _export_pvr_m3u()
+                if addon.getSetting("pvr_favorites_enabled").lower() == "true":
+                    _export_pvr_favs_m3u()
+            except Exception as e:
+                xbmc.log(f"[ClearIPTV] PVR list rebuild for timeshift failed: {e}", xbmc.LOGWARNING)
         _bootstrap_pvr()
         _apply_buffer_fix()
         # Also sync PVR Favorites on full bootstrap if enabled
@@ -1447,7 +1457,7 @@ def _export_pvr_m3u():
         if not channels:
             return False
         m3u_path = _pvr_m3u_path()
-        m3u_data = build_m3u_content(channels)
+        m3u_data = build_m3u_content(channels, timeshift=_timeshift_enabled())
         tmp = m3u_path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(m3u_data)
@@ -2053,8 +2063,25 @@ def _prefetch_all_data():
     xbmcgui.Dialog().notification("ClearIPTV", _t(30080))
 
 
+def _timeshift_enabled():
+    return addon.getSetting("live_timeshift").lower() != "false"
+
+
 def _set_live_props(li):
     li.setContentLookup(False)
+    if not _timeshift_enabled():
+        return
+    # Pause and rewind live TV: play through FFmpeg Direct in timeshift mode
+    # (overrides InputStream Adaptive for live channels only).
+    li.setProperty("inputstream", "inputstream.ffmpegdirect")
+    li.setProperty("inputstream.ffmpegdirect.is_realtime_stream", "true")
+    li.setProperty("inputstream.ffmpegdirect.stream_mode", "timeshift")
+    try:
+        path = (li.getPath() or "").split("|")[0].lower()
+    except Exception:
+        path = ""
+    if ".m3u8" in path:
+        li.setProperty("inputstream.ffmpegdirect.manifest_type", "hls")
 
 
 def play_stream(
@@ -2202,8 +2229,51 @@ def play_stream(
         stream_id = str(ep_id)
 
     _watch_history(pnum).add(name, play_url, icon=icon, stype=stype, extra=extra)
-    # Monitor playback for resume saving and error recovery
+    if stype == "live":
+        _remember_last_channel(name, icon)
+    # Monitor playback for resume saving, stream health and Up Next
     _monitor_playback(name, play_url, stype, profile_num=pnum, upnext_data=upnext_data, stream_id=stream_id)
+
+
+# --- Last / previous channel --------------------------------------------------
+def _last_channels_path():
+    return os.path.join(xbmcvfs.translatePath(addon.getAddonInfo("profile")), "last_channels.json")
+
+
+def _last_channels():
+    try:
+        with open(_last_channels_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _replay_url():
+    """This play request as a reusable plugin URL (without the reconnect
+    counter or the programme title/plot, which go stale)."""
+    q = {k: v[0] for k, v in args.items() if k not in ("rc", "title", "plot")}
+    return build_url(q)
+
+
+def _remember_last_channel(name, icon):
+    try:
+        url = _replay_url()
+        items = [c for c in _last_channels() if c.get("plugin_url") != url and c.get("name") != name]
+        items.insert(0, {"name": name, "icon": icon, "plugin_url": url, "time": time.time()})
+        tmp = _last_channels_path() + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(items[:2], f)
+        os.replace(tmp, _last_channels_path())
+    except Exception as e:
+        _log(f"Last channel save warning: {e}")
+
+
+def play_last_channel(idx=0):
+    xbmcplugin.endOfDirectory(addon_handle, succeeded=False)
+    items = _last_channels()
+    if 0 <= idx < len(items) and items[idx].get("plugin_url"):
+        xbmc.executebuiltin(f"PlayMedia({items[idx]['plugin_url']})")
 
 
 def _monitor_playback(name, url, stype="live", profile_num=None, upnext_data=None, stream_id=""):
@@ -2213,7 +2283,9 @@ def _monitor_playback(name, url, stype="live", profile_num=None, upnext_data=Non
     The loop wakes every second (and exits the moment playback stops or Kodi
     shuts down) but only writes the resume file every 10 seconds, plus a
     final save on stop, so stopping a stream is instant."""
-    if stype == "live" and not upnext_data:
+    if stype == "live":
+        if addon.getSetting("stream_auto_reconnect").lower() != "false":
+            _watch_live_health(name)
         return
     pnum = profile_num if profile_num is not None else pm.active
 
@@ -2286,6 +2358,99 @@ def _monitor_playback(name, url, stype="live", profile_num=None, upnext_data=Non
                     _save_playback_duration(stream_id, cached_dur)
         except Exception as e:
             _log(f"Final resume save error: {e}")
+        # Share the new position / watched state with other devices
+        try:
+            watched_sync.sync(addon)
+        except Exception as e:
+            _log(f"Watched sync after playback error: {e}")
+
+    t = threading.Thread(target=_worker)
+    t.daemon = True
+    t.start()
+
+
+class _HealthPlayer(xbmc.Player):
+    """Tells user stops apart from streams that die on their own."""
+
+    def __init__(self):
+        super().__init__()
+        self.user_stopped = False
+        self.ended = False
+
+    def onPlayBackStopped(self):
+        self.user_stopped = True
+
+    def onPlayBackEnded(self):
+        self.ended = True
+
+    def onPlayBackError(self):
+        self.ended = True
+
+
+def _watch_live_health(name):
+    """Stream health for live TV: if the picture freezes (not paused) for
+    15 seconds, or the stream drops on its own, quietly reconnect. Up to 3
+    quick retries; a stream that played fine for a minute starts again at 1.
+    Never runs a dialog over the picture."""
+    try:
+        rc = int(args.get("rc", ["0"])[0])
+    except ValueError:
+        rc = 0
+    replay = _replay_url()
+
+    def _worker():
+        player = _HealthPlayer()
+        monitor = xbmc.Monitor()
+        for _ in range(30):  # up to 15s for playback to start
+            if player.isPlaying() or monitor.waitForAbort(0.5):
+                break
+        if not player.isPlaying():
+            return
+        try:
+            playing_file = player.getPlayingFile()
+        except Exception:
+            playing_file = ""
+        started = time.monotonic()
+        last_t, still_since = None, None
+        reason = ""
+        while not monitor.abortRequested():
+            if monitor.waitForAbort(1):
+                return
+            if player.user_stopped:
+                return
+            if not player.isPlaying():
+                if player.ended:
+                    reason = "stream dropped"
+                break
+            try:
+                if player.getPlayingFile() != playing_file:
+                    return  # user switched to something else
+                t = player.getTime()
+            except Exception:
+                continue
+            busy = xbmc.getCondVisibility("Player.Paused") or xbmc.getCondVisibility(
+                "Player.Caching"
+            ) or xbmc.getCondVisibility("Player.Seeking")
+            if busy or t != last_t:
+                last_t, still_since = t, time.monotonic()
+                continue
+            if still_since and time.monotonic() - still_since >= 15:
+                reason = "picture frozen"
+                break
+        if not reason or player.user_stopped:
+            return
+        attempt = 1 if time.monotonic() - started > 60 else rc + 1
+        if attempt > 3:
+            _log(f"Stream health: giving up on {name} after 3 reconnects")
+            if not player.isPlaying():
+                xbmcgui.Dialog().notification("ClearIPTV", f"{name} isn't responding right now", xbmcgui.NOTIFICATION_WARNING, 4000)
+            return
+        _log(f"Stream health: {reason} on {name}, reconnecting (attempt {attempt})")
+        monitor.waitForAbort(1)
+        if player.user_stopped:
+            return
+        sep = "&" if "?" in replay else "?"
+        xbmc.executebuiltin(f"PlayMedia({replay}{sep}rc={attempt})")
 
     t = threading.Thread(target=_worker)
     t.daemon = True
@@ -3145,7 +3310,7 @@ def _export_pvr_favs_m3u():
         with open(m3u_path, "w", encoding="utf-8") as f:
             f.write("#EXTM3U\n")
         return m3u_path
-    m3u_data = build_m3u_content(channels)
+    m3u_data = build_m3u_content(channels, timeshift=_timeshift_enabled())
     tmp = m3u_path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(m3u_data)
@@ -3764,7 +3929,9 @@ def _pvr_favs_multiselect(filtered, dialog, group=None):
 
 
 def _check_account_expiry():
-    """Warn if Xtream account expires within 7 days."""
+    """Warn if Xtream account expires within 7 days (never over playback)."""
+    if xbmc.Player().isPlaying():
+        return
     creds = _get_credentials()
     url = creds.get("xtream_url", "")
     user = creds.get("xtream_username", "")
@@ -4647,6 +4814,10 @@ def main_menu():
         _sync_auto_check()
     except Exception as e:
         _log(f"Sync auto check error: {e}")
+    try:
+        watched_sync.sync_throttled(addon)
+    except Exception as e:
+        _log(f"Watched sync error: {e}")
 
     # PVR Favorites sync — runs only when main menu opens, not on every navigation
     try:
@@ -4749,6 +4920,23 @@ def main_menu():
             "DefaultPVRGuide.png",
             False,
         )
+    if pvr_has_live and addon.getSetting("show_on_now").lower() != "false":
+        items_dict["on_now"] = (
+            "On now",
+            {"mode": "on_now"},
+            "DefaultPVRGuide.png",
+            True,
+        )
+    if addon.getSetting("show_last_channel").lower() != "false":
+        for idx, (key, word) in enumerate((("last_channel", "Last channel"), ("prev_channel", "Previous channel"))):
+            lc = _last_channels()
+            if idx < len(lc):
+                items_dict[key] = (
+                    f"{word}: [B]{lc[idx].get('name', '')}[/B]",
+                    {"mode": "play_last_channel", "idx": idx},
+                    lc[idx].get("icon") or "DefaultAddonPVRClient.png",
+                    False,
+                )
     if "continue_watching" in visible:
         items_dict["continue_watching"] = (
             _t(30888),
@@ -4879,6 +5067,9 @@ def main_menu():
             True,
         )
 
+    # Last/previous channel always sit at the top
+    top_items = [items_dict.pop(k) for k in ("last_channel", "prev_channel") if k in items_dict]
+
     # Apply saved order if exists, otherwise use new default order
     saved_order = _get_main_menu_order()
     if saved_order:
@@ -4927,6 +5118,8 @@ def main_menu():
             default_order.append("live_pvr")
         if "guide" in items_dict:
             default_order.append("guide")
+        if "on_now" in items_dict:
+            default_order.append("on_now")
         if "continue_watching" in items_dict:
             default_order.append("continue_watching")
         for n in range(1, 11):
@@ -4947,6 +5140,7 @@ def main_menu():
 
         items = [items_dict[k] for k in default_order if k in items_dict]
 
+    items = top_items + items
     for item in items:
         if len(item) == 4:
             # Addon group item: (label, query, icon, is_folder)
@@ -4961,6 +5155,170 @@ def main_menu():
             handle=addon_handle, url=build_url(q), listitem=li, isFolder=is_folder
         )
     xbmcplugin.endOfDirectory(addon_handle)
+
+
+def on_now(page=1):
+    """What's on right now across every live channel (fast: uses the
+    'now and next' guide slice). Channels without guide data are skipped."""
+    xbmcplugin.setContent(addon_handle, "livetv")
+    pnum = str(_get_pvr_profile_num())
+    if not _epg_enabled():
+        li = xbmcgui.ListItem(label="Turn on the TV guide (EPG) in settings to see what's on")
+        xbmcplugin.addDirectoryItem(handle=addon_handle, url="", listitem=li, isFolder=False)
+        xbmcplugin.endOfDirectory(addon_handle)
+        return
+    original_active = pm.active
+    pm.active = pnum
+    try:
+        creds = _get_credentials()
+        epg = EPG(addon, profile_num=pnum)
+        epg.load_now()
+        hide_adult = (
+            addon.getSetting("hide_adult_categories").lower() == "true"
+            or _is_adult_locked("live")
+        )
+        rows = []  # (name, icon, epg_id, play_url, item_id, catchup tuple)
+        url = creds.get("xtream_url", "")
+        user = creds.get("xtream_username", "")
+        pwd = creds.get("xtream_password", "")
+        if url and user and pwd:
+            cat_names = {
+                str(c.get("category_id", "")): c.get("category_name", "")
+                for c in _get_cached_xtream_categories(url, user, pwd, "live")
+            }
+            for st in _get_cached_xtream_streams(url, user, pwd, "live"):
+                if hide_adult and _is_adult_category(cat_names.get(str(st.get("category_id", "")), "")):
+                    continue
+                sid = str(st.get("stream_id", ""))
+                rows.append((
+                    st.get("name", "Unknown"),
+                    st.get("stream_icon", ""),
+                    st.get("epg_channel_id") or sid,
+                    IPTV.build_xtream_stream_url(url, user, pwd, st, "live"),
+                ))
+        elif creds.get("m3u_url"):
+            for ch in _get_cached_m3u_channels(creds.get("m3u_url", "")):
+                if hide_adult and _is_adult_category(ch.get("group") or ""):
+                    continue
+                rows.append((
+                    ch.get("name", "Unknown"),
+                    ch.get("logo", ""),
+                    ch.get("tvg_id") or ch.get("name", ""),
+                    ch.get("url", ""),
+                ))
+        on_air = []
+        for name, icon, epg_id, play_url in rows:
+            if not play_url:
+                continue
+            matched = epg.find_channel_strict(epg_id, name)
+            if not matched:
+                continue
+            plot, display_name, current_title = _make_epg_info(epg, matched, name)
+            if current_title:
+                on_air.append((name, icon, play_url, plot, display_name, current_title))
+    finally:
+        pm.active = original_active
+
+    per_page = _get_pagination_limit("live") or len(on_air) or 1
+    start = (page - 1) * per_page
+    for name, icon, play_url, plot, display_name, current_title in on_air[start:start + per_page]:
+        li = xbmcgui.ListItem(label=display_name)
+        info_tag = li.getVideoInfoTag()
+        info_tag.setMediaType("video")
+        info_tag.setTitle(current_title or name)
+        info_tag.setPlot(plot)
+        if icon:
+            li.setArt({"icon": icon, "thumb": icon})
+        li.setProperty("IsPlayable", "true")
+        li.setProperty("IsLiveTV", "1")
+        _prepare_playback_item(li)
+        _set_live_props(li)
+        q = {
+            "mode": "play_stream",
+            "url": play_url,
+            "name": name,
+            "title": current_title or name,
+            "plot": plot,
+            "icon": icon,
+            "profile_num": pnum,
+        }
+        xbmcplugin.addDirectoryItem(handle=addon_handle, url=build_url(q), listitem=li, isFolder=False)
+    if start + per_page < len(on_air):
+        li = xbmcgui.ListItem(label="[COLOR yellow]{0} ({1})[/COLOR]".format(_t(30232), page + 1))
+        li.setArt({"icon": "DefaultFolder.png"})
+        xbmcplugin.addDirectoryItem(
+            handle=addon_handle, url=build_url({"mode": "on_now", "page": page + 1}), listitem=li, isFolder=True
+        )
+    if not on_air:
+        li = xbmcgui.ListItem(label="No guide data yet - it appears once the TV guide has loaded")
+        xbmcplugin.addDirectoryItem(handle=addon_handle, url="", listitem=li, isFolder=False)
+    xbmcplugin.endOfDirectory(addon_handle)
+
+
+def account_overview():
+    """Settings > Provider accounts: status, expiry and connections for every
+    profile in one place (checked in parallel)."""
+    profiles = []
+    for n in range(1, 11):
+        if addon.getSetting(f"profile_{n}_enabled") == "false":
+            continue
+        c = _get_credentials_for_profile(n)
+        if c.get("xtream_url") or c.get("m3u_url"):
+            profiles.append((n, addon.getSetting(f"profile_{n}_name") or _t(30390, n), c))
+    if not profiles:
+        xbmcgui.Dialog().ok("ClearIPTV", "No provider profiles are set up yet.")
+        return
+    results = {}
+
+    def _check(n, c):
+        try:
+            results[n] = IPTV.validate_xtream(c["xtream_url"], c["xtream_username"], c["xtream_password"])
+        except Exception:
+            results[n] = None
+
+    threads = []
+    for n, _name, c in profiles:
+        if c.get("xtream_url") and c.get("xtream_username") and c.get("xtream_password"):
+            t = threading.Thread(target=_check, args=(n, c))
+            t.daemon = True
+            t.start()
+            threads.append(t)
+    busy = xbmcgui.DialogProgress()
+    busy.create("ClearIPTV", "Checking your provider accounts...")
+    deadline = time.monotonic() + 20
+    for t in threads:
+        t.join(timeout=max(0, deadline - time.monotonic()))
+    busy.close()
+
+    lines = []
+    for n, name, c in profiles:
+        lines.append(f"[B]{name}[/B]")
+        if not c.get("xtream_url"):
+            lines.append("M3U playlist - your provider doesn't share account details for this type.")
+            lines.append("")
+            continue
+        info = results.get(n)
+        if not info:
+            lines.append("[COLOR red]Couldn't reach the provider, or the login was refused.[/COLOR]")
+            lines.append("")
+            continue
+        status = str(info.get("status", "unknown")).capitalize()
+        colour = "green" if status.lower() == "active" else "red"
+        lines.append(f"Status: [COLOR {colour}]{status}[/COLOR]" + ("  |  Trial" if str(info.get("is_trial")) == "1" else ""))
+        exp = info.get("exp_date")
+        if exp and str(exp).isdigit():
+            exp_dt = datetime.datetime.fromtimestamp(int(exp))
+            days = (exp_dt - datetime.datetime.now()).days
+            c2 = "red" if days < 7 else ("orange" if days < 30 else "white")
+            lines.append(f"Expires: {exp_dt.strftime('%d %b %Y')} [COLOR {c2}]({days} days left)[/COLOR]")
+        else:
+            lines.append("Expires: never / not provided")
+        lines.append(f"Connections in use: {info.get('active_cons', '0')} of {info.get('max_connections', '?')}")
+        created = info.get("created_at")
+        if created and str(created).isdigit():
+            lines.append(f"Member since: {datetime.datetime.fromtimestamp(int(created)).strftime('%d %b %Y')}")
+        lines.append("")
+    xbmcgui.Dialog().textviewer("Provider accounts", "\n".join(lines))
 
 
 def tools_menu():
@@ -9951,7 +10309,8 @@ _SYNC_LOCAL_STAMP = "sync_last_applied.txt"
 _SYNC_SKIP_SETTINGS = {
     "sync_folder",
     "sync_auto",
-    "sync_include_history",
+    "share_watched",
+    "sync_keep_parental",
     "pvr_main_instance_id",
     "pvr_favs_instance_id",
     "current_version_display",
@@ -9971,13 +10330,31 @@ def _sync_target(name):
     return os.path.join(folder, name)
 
 
-def _sync_file_allowed(fname, include_history):
+_SYNC_PARENTAL_SETTINGS = {
+    "hide_adult_categories",
+    "enable_parental_control",
+    "parental_pin",
+    "parental_lock_settings",
+    "parental_lock_tools",
+    "parental_lock_adult_live",
+    "parental_lock_adult_movies",
+    "parental_lock_adult_series",
+}
+_SYNC_PARENTAL_PREFIXES = ("hidden_subcats_", "hidden_items_", "main_menu_order_")
+
+
+def _sync_keep_parental():
+    return addon.getSetting("sync_keep_parental").lower() == "true"
+
+
+def _sync_file_allowed(fname, include_history=False):
+    """Setup files only: watch history is shared live by watched_sync."""
     if "/" in fname or "\\" in fname or fname.startswith("."):
         return False
     if fname == "settings.xml":
         return True
     if fname.startswith(_SYNC_HISTORY_PREFIXES):
-        return include_history
+        return False
     return any(fname.startswith(p) for p in _BACKUP_ALLOWED_PREFIXES)
 
 
@@ -10019,7 +10396,7 @@ def sync_publish():
     if not addon.getSetting("sync_folder").strip():
         xbmcgui.Dialog().ok("ClearIPTV", "Choose a sync folder first (Settings > Sync between devices).")
         return
-    include_history = addon.getSetting("sync_include_history").lower() == "true"
+    include_history = False
     profile_path = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
     tmp_zip = os.path.join(xbmcvfs.translatePath("special://temp/"), SYNC_ZIP)
     try:
@@ -10073,7 +10450,8 @@ def sync_pull(auto=False):
         return False
     if auto and remote["stamp"] == _sync_read_local_stamp():
         return False
-    include_history = addon.getSetting("sync_include_history").lower() == "true"
+    include_history = False
+    keep_parental = _sync_keep_parental()
     profile_path = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
     tmp_zip = os.path.join(xbmcvfs.translatePath("special://temp/"), "cleariptv-sync-in.zip")
     try:
@@ -10082,11 +10460,15 @@ def sync_pull(auto=False):
         applied = 0
         with zipfile.ZipFile(tmp_zip, "r") as zf:
             names = [n for n in zf.namelist() if _sync_file_allowed(n, include_history)]
+            if keep_parental:
+                names = [n for n in names if not n.startswith(_SYNC_PARENTAL_PREFIXES)]
             if "settings.xml" in names:
                 root = ET.fromstring(zf.read("settings.xml"))
                 for el in root.iter("setting"):
                     sid = el.get("id")
                     if not sid or sid in _SYNC_SKIP_SETTINGS:
+                        continue
+                    if keep_parental and sid in _SYNC_PARENTAL_SETTINGS:
                         continue
                     val = (el.text or "").strip()
                     if addon.getSetting(sid) != val:
@@ -11228,6 +11610,18 @@ elif mode == "hide_all_subcats":
         args.get("action", ["hide"])[0],
         args.get("pnum", [None])[0],
     )
+elif mode == "on_now":
+    try:
+        on_now(int(args.get("page", ["1"])[0]))
+    except ValueError:
+        on_now(1)
+elif mode == "play_last_channel":
+    try:
+        play_last_channel(int(args.get("idx", ["0"])[0]))
+    except ValueError:
+        play_last_channel(0)
+elif mode == "account_overview":
+    account_overview()
 elif mode == "sync_publish":
     sync_publish()
 elif mode == "sync_pull":
