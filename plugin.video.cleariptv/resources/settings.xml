@@ -2,6 +2,9 @@
 <settings>
     <category label="General settings">
         <setting label="Provider accounts (status, expiry, connections)" type="action" id="account_overview_btn" action="RunPlugin(plugin://plugin.video.cleariptv/?mode=account_overview)"/>
+        <setting type="lsep" label="Hide groups by language"/>
+        <setting label="Choose languages to hide" type="action" id="choose_prefixes_btn" action="RunPlugin(plugin://plugin.video.cleariptv/?mode=choose_hidden_prefixes)" option="close"/>
+        <setting label="Hidden prefixes (e.g. NL, DE, FR)" type="text" id="hidden_group_prefixes" default=""/>
         <setting label="Interface Language" type="labelenum" id="interface_language" default="English" values="English|Hrvatski|Deutsch|Français|Español|Italiano|Português|Русский|Polski|Arabian|Čeština|Nederlands|Ελληνικά|Magyar|Română|Svenska"/>
         <setting label="Active PVR Profile" type="labelenum" id="active_pvr_profile" default="Profile 1" values="Profile 1|Profile 2|Profile 3|Profile 4|Profile 5|Profile 6|Profile 7|Profile 8|Profile 9|Profile 10" visible="false"/>
         <setting type="lsep" label="Pagination"/>

@@ -504,11 +504,13 @@ def _run_one_time_bootstrap():
         pvr_left = addon.getSetting("pvr_left_channels") or "true"
         pvr_right = addon.getSetting("pvr_right_guide") or "true"
         timeshift = "on" if _timeshift_enabled() else "off"
-        signature = f"{addon_version}|{buf_enabled}|{buf_size}|{buf_read}|{pvr_osd}|{pvr_left}|{pvr_right}|{timeshift}"
+        prefixes = _hidden_prefix_signature()
+        signature = f"{addon_version}|{buf_enabled}|{buf_size}|{buf_read}|{pvr_osd}|{pvr_left}|{pvr_right}|{timeshift}|{prefixes}"
         if prev == signature:
             return
-        # Pause/rewind setting is baked into the PVR channel list: rebuild it
-        if prev and prev.rsplit("|", 1)[-1] != timeshift:
+        # Pause/rewind and hidden language groups are baked into the PVR
+        # channel list: rebuild it when either changes
+        if prev and prev.split("|")[7:] != [timeshift, prefixes]:
             try:
                 _export_pvr_m3u()
                 if addon.getSetting("pvr_favorites_enabled").lower() == "true":
@@ -1196,28 +1198,84 @@ def _cache_cleanup_stale():
         _log(f"Cache cleanup removed {removed} stale file(s)")
 
 
-def _get_cached_m3u_channels(m3u_url):
+# --- Hide groups by language prefix (e.g. "NL", "DE") ------------------------
+# Applied where the cached lists are read, so it covers every menu, search,
+# On now and the Live TV (PVR) channel list.
+_prefix_re_cache = {"raw": None, "re": None}
+_PREFIX_DETECT_RE = re.compile(r"^[\W_]*([A-Za-z]{2,3})(?![A-Za-z0-9])")
+
+
+def _hidden_prefix_re():
+    raw = (addon.getSetting("hidden_group_prefixes") or "").strip()
+    if raw != _prefix_re_cache["raw"]:
+        codes = [c.upper() for c in re.split(r"[\s,;|]+", raw) if re.fullmatch(r"[A-Za-z0-9]{1,6}", c or "")]
+        _prefix_re_cache["raw"] = raw
+        _prefix_re_cache["re"] = (
+            re.compile(r"^[\W_]*(?:" + "|".join(map(re.escape, sorted(set(codes)))) + r")(?![A-Za-z0-9])", re.IGNORECASE)
+            if codes else None
+        )
+    return _prefix_re_cache["re"]
+
+
+def _group_hidden(name):
+    rx = _hidden_prefix_re()
+    return bool(rx and name and rx.match(name))
+
+
+def _hidden_prefix_signature():
+    rx = _hidden_prefix_re()
+    return hashlib.md5(rx.pattern.encode("utf-8")).hexdigest()[:8] if rx else "none"
+
+
+def _get_cached_m3u_channels(m3u_url, raw=False):
     if not m3u_url:
         return []
     cached = _cache_load("m3u")
     if isinstance(cached, dict) and cached.get("_url") == m3u_url and _cache_valid("m3u"):
-        return cached.get("_data") or []
-    data = IPTV.get_m3u_channels(m3u_url)
-    _cache_save("m3u", {"_url": m3u_url, "_data": data})
-    return data
+        data = cached.get("_data") or []
+    else:
+        data = IPTV.get_m3u_channels(m3u_url)
+        _cache_save("m3u", {"_url": m3u_url, "_data": data})
+    if raw or not _hidden_prefix_re():
+        return data
+    return [ch for ch in data if not _group_hidden(ch.get("group") or "")]
 
 
-def _get_cached_xtream_categories(url, user, pwd, stype):
+def _get_cached_xtream_categories(url, user, pwd, stype, raw=False):
     if not url or not user or not pwd:
         return []
     key = f"xtream_cats_{stype}"
     cached = _cache_load(key)
     source = f"{url}|{user}|{pwd}"
     if isinstance(cached, dict) and cached.get("_src") == source and _cache_valid(key):
-        return cached.get("_data") or []
-    data = IPTV.get_xtream_categories(url, user, pwd, stype)
-    _cache_save(key, {"_src": source, "_data": data})
-    return data
+        data = cached.get("_data") or []
+    else:
+        data = IPTV.get_xtream_categories(url, user, pwd, stype)
+        _cache_save(key, {"_src": source, "_data": data})
+    if raw or not _hidden_prefix_re():
+        return data
+    return [c for c in data if not _group_hidden(c.get("category_name", ""))]
+
+
+def _hidden_category_ids(stype):
+    """Category ids hidden by the prefix setting (from the cached category
+    list only: never triggers a download)."""
+    if not _hidden_prefix_re():
+        return set()
+    cached = _cache_load(f"xtream_cats_{stype}")
+    cats = cached.get("_data") if isinstance(cached, dict) else None
+    return {
+        str(c.get("category_id", ""))
+        for c in (cats or [])
+        if _group_hidden(c.get("category_name", ""))
+    }
+
+
+def _drop_hidden_streams(streams, stype):
+    hidden = _hidden_category_ids(stype)
+    if not hidden:
+        return streams
+    return [s for s in streams if str(s.get("category_id", "")) not in hidden]
 
 
 def _xtream_shard_key(stype, category_id):
@@ -1260,7 +1318,7 @@ def _get_cached_xtream_streams(url, user, pwd, stype, category_id=None):
                 and shard.get("_src") == source
                 and shard.get("_v") == main_mtime
             ):
-                return shard.get("_data") or []
+                return _drop_hidden_streams(shard.get("_data") or [], stype)
         except OSError:
             pass
     cached = _cache_load(key)
@@ -1283,13 +1341,15 @@ def _get_cached_xtream_streams(url, user, pwd, stype, category_id=None):
             _write_xtream_shards(stype, data, source, os.path.getmtime(main_path))
         except OSError as e:
             _log(f"Category shard rebuild skipped: {e}")
-        return [s for s in data if str(s.get("category_id", "")) == str(category_id)]
+        return _drop_hidden_streams(
+            [s for s in data if str(s.get("category_id", "")) == str(category_id)], stype
+        )
     if fresh:
         try:
             _write_xtream_shards(stype, data, source, os.path.getmtime(main_path))
         except OSError as e:
             _log(f"Category shard build skipped: {e}")
-    return data
+    return _drop_hidden_streams(data, stype)
 
 
 def _pvr_m3u_path():
@@ -5349,6 +5409,62 @@ def account_overview():
             lines.append(f"Member since: {datetime.datetime.fromtimestamp(int(created)).strftime('%d %b %Y')}")
         lines.append("")
     xbmcgui.Dialog().textviewer("Provider accounts", "\n".join(lines))
+
+
+def choose_hidden_prefixes():
+    """Settings > Hide groups by language: lists the prefixes your
+    provider actually uses (with how many groups each has) to tick."""
+    counts = {}
+
+    def _count(name):
+        m = _PREFIX_DETECT_RE.match(name or "")
+        if m:
+            code = m.group(1).upper()
+            counts[code] = counts.get(code, 0) + 1
+
+    busy = xbmcgui.DialogProgress()
+    busy.create("ClearIPTV", "Reading your provider's groups...")
+    try:
+        for n in range(1, 11):
+            if addon.getSetting(f"profile_{n}_enabled") == "false":
+                continue
+            c = _get_credentials_for_profile(n)
+            if not (c.get("xtream_url") or c.get("m3u_url")):
+                continue
+            original_active = pm.active
+            pm.active = str(n)
+            try:
+                if c.get("xtream_url"):
+                    for stype in ("live", "movie", "series"):
+                        for cat in _get_cached_xtream_categories(
+                            c["xtream_url"], c["xtream_username"], c["xtream_password"], stype, raw=True
+                        ):
+                            _count(cat.get("category_name", ""))
+                else:
+                    for g in {ch.get("group") or "" for ch in _get_cached_m3u_channels(c["m3u_url"], raw=True)}:
+                        _count(g)
+            except Exception as e:
+                _log(f"Prefix scan error (profile {n}): {e}")
+            finally:
+                pm.active = original_active
+    finally:
+        busy.close()
+    if not counts:
+        xbmcgui.Dialog().ok("ClearIPTV", "No language prefixes found in your provider's group names.")
+        return
+    codes = sorted(counts, key=lambda k: (-counts[k], k))
+    current = {c.upper() for c in re.split(r"[\s,;|]+", addon.getSetting("hidden_group_prefixes") or "") if c}
+    labels = [f"{code}  [COLOR gray]({counts[code]} groups)[/COLOR]" for code in codes]
+    pre = [i for i, code in enumerate(codes) if code in current]
+    chosen = xbmcgui.Dialog().multiselect("Hide groups starting with...", labels, preselect=pre)
+    if chosen is None:
+        return
+    keep_other = [c for c in current if c not in counts]  # typed codes not seen now
+    value = ", ".join(sorted(keep_other + [codes[i] for i in chosen]))
+    addon.setSetting("hidden_group_prefixes", value)
+    xbmcgui.Dialog().notification(
+        "ClearIPTV", f"Hidden: {value}" if value else "No groups hidden", xbmcgui.NOTIFICATION_INFO, 3000
+    )
 
 
 def tools_menu():
@@ -11650,6 +11766,8 @@ elif mode == "play_last_channel":
         play_last_channel(int(args.get("idx", ["0"])[0]))
     except ValueError:
         play_last_channel(0)
+elif mode == "choose_hidden_prefixes":
+    choose_hidden_prefixes()
 elif mode == "account_overview":
     account_overview()
 elif mode == "sync_publish":

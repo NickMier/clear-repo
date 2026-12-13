@@ -1,5 +1,9 @@
 To disable changelog go to Tools/Settings/Update
 
+Version 1.3.0 (ClearIPTV)
+
+- New: hide groups by language prefix (e.g. NL, DE, FR) in Settings > General. Pick from the prefixes your provider uses, or type them. Applies to live, films, series, search, On now and the Live TV channel list
+
 Version 1.2.3 (ClearIPTV)
 
 - Faster channel start: Kodi is told the stream type up front instead of probing for it
