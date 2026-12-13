@@ -3801,3 +3801,75 @@ msgstr ""
 msgctxt "#30941"
 msgid "Films and shows anyone in the family has added"
 msgstr ""
+
+msgctxt "#30942"
+msgid "Import from Seren"
+msgstr ""
+
+msgctxt "#30943"
+msgid "Seren's data wasn't found on this device, so there's nothing to import."
+msgstr ""
+
+msgctxt "#30944"
+msgid "Provider packages copied from Seren."
+msgstr ""
+
+msgctxt "#30945"
+msgid "ClearStream already has provider packages. What should happen?"
+msgstr ""
+
+msgctxt "#30946"
+msgid "Keep ClearStream's packages"
+msgstr ""
+
+msgctxt "#30947"
+msgid "Replace them with Seren's packages"
+msgstr ""
+
+msgctxt "#30948"
+msgid "Provider packages: kept ClearStream's."
+msgstr ""
+
+msgctxt "#30949"
+msgid "These are set differently in ClearStream and Seren. Tick the ones to take from Seren:"
+msgstr ""
+
+msgctxt "#30950"
+msgid "set"
+msgstr ""
+
+msgctxt "#30951"
+msgid "not set"
+msgstr ""
+
+msgctxt "#30952"
+msgid "On"
+msgstr ""
+
+msgctxt "#30953"
+msgid "Off"
+msgstr ""
+
+msgctxt "#30954"
+msgid "{} setting(s) filled in from Seren (ones you hadn't changed in ClearStream)."
+msgstr ""
+
+msgctxt "#30955"
+msgid "Differences: {} taken from Seren, {} kept as they are in ClearStream."
+msgstr ""
+
+msgctxt "#30956"
+msgid "Settings: nothing to import, ClearStream already matches Seren."
+msgstr ""
+
+msgctxt "#30957"
+msgid "Copy provider packages and settings (including debrid sign-ins) from Seren without overwriting your ClearStream set-up"
+msgstr ""
+
+msgctxt "#30958"
+msgid "Premiumize app ID (optional, your own)"
+msgstr ""
+
+msgctxt "#30959"
+msgid "Premiumize app secret (optional, your own)"
+msgstr ""

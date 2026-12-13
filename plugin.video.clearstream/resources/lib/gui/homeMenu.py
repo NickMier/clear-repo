@@ -113,6 +113,13 @@ class Menus:
     @staticmethod
     def tools_menu():
         g.add_directory_item(
+            g.get_language_string(30942),
+            action='importFromSeren',
+            description=g.get_language_string(30957),
+            menu_item=g.create_icon_dict("download", g.ICONS_PATH),
+            is_folder=False,
+        )
+        g.add_directory_item(
             g.get_language_string(30037),
             action='providerTools',
             description=g.get_language_string(30377),

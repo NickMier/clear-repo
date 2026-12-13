@@ -26,6 +26,10 @@ class Premiumize:
     client_secret = "xmg33m74n6t6x8phun"
 
     def __init__(self):
+        # Optional: your own Premiumize app ID/secret (Settings > Advanced), so
+        # the sign-in screen shows your app's name instead of the built-in one.
+        self.client_id = g.get_setting("premiumize.clientid") or Premiumize.client_id
+        self.client_secret = g.get_setting("premiumize.secret") or Premiumize.client_secret
         self.headers = {
             "Authorization": f"Bearer {g.get_setting(PM_TOKEN_KEY)}",
         }

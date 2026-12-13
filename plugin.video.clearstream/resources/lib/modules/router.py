@@ -46,6 +46,11 @@ def dispatch(params):
 
         homeMenu.Menus().home()
 
+    elif action == "importFromSeren":
+        from resources.lib.modules import clear_import
+
+        clear_import.run()
+
     elif action == "clearContinue":
         from resources.lib.modules import clear_features
 

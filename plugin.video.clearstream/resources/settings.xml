@@ -2550,6 +2550,26 @@
 						<heading>30147</heading>
 					</control>
 				</setting>
+				<setting id="premiumize.clientid" type="string" label="30958" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>30958</heading>
+					</control>
+				</setting>
+				<setting id="premiumize.secret" type="string" label="30959" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>30959</heading>
+					</control>
+				</setting>
 				<setting id="trakt.clientid" type="string" label="30145" help="">
 					<level>0</level>
 					<default/>
