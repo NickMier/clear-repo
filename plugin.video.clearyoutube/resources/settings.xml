@@ -1,0 +1,783 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<settings version="1">
+    <section id="plugin.video.clearyoutube">
+        <category id="general" label="30000">
+            <group id="general_main">
+                <setting id="whos_watching" type="boolean" label="30001">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="region" type="string" label="30002">
+                    <level>1</level>
+                    <default></default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string">
+                        <heading>30002</heading>
+                    </control>
+                </setting>
+            </group>
+            <group id="general_accounts" label="30040">
+                <setting id="sign_in" type="action" label="30041">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.clearyoutube/account/sign_in)</data>
+                    <control type="button" format="action">
+                        <close>true</close>
+                    </control>
+                </setting>
+                <setting id="switch_account" type="action" label="30042">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.clearyoutube/account/switch)</data>
+                    <control type="button" format="action">
+                        <close>true</close>
+                    </control>
+                </setting>
+                <setting id="sign_out" type="action" label="30043">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.clearyoutube/account/sign_out)</data>
+                    <control type="button" format="action">
+                        <close>true</close>
+                    </control>
+                </setting>
+                <setting id="report_history" type="boolean" label="30044" help="30045">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="watch_later_remove_watched" type="boolean" label="30273" help="30274">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="watch_later_remove_anywhere" type="boolean" label="30275" help="30276" parent="watch_later_remove_watched">
+                    <level>0</level>
+                    <default>false</default>
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition setting="watch_later_remove_watched" operator="is">true</condition>
+                        </dependency>
+                        <dependency type="visible">
+                            <condition setting="watch_later_remove_watched" operator="is">true</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="rate_after_playback" type="boolean" label="30241" help="30242">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="rate_playlists" type="boolean" label="30243" parent="rate_after_playback">
+                    <level>0</level>
+                    <default>false</default>
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition setting="rate_after_playback" operator="is">true</condition>
+                        </dependency>
+                        <dependency type="visible">
+                            <condition setting="rate_after_playback" operator="is">true</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+        </category>
+        <category id="menu" label="30010">
+            <group id="menu_main" label="30018">
+                <setting id="customise_menu" type="action" label="30011">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.clearyoutube/menu/customise)</data>
+                    <control type="button" format="action">
+                        <close>true</close>
+                    </control>
+                </setting>
+                <setting id="reset_menu" type="action" label="30017">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.clearyoutube/menu/reset)</data>
+                    <control type="button" format="action">
+                        <close>true</close>
+                    </control>
+                </setting>
+                <setting id="show_channels" type="boolean" label="30016">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="show_tv_interface" type="boolean" label="30320" help="30321">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="show_accounts" type="boolean" label="30177">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="open_tv_on_launch" type="boolean" label="30309" help="30310">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="tv_columns" type="integer" label="30328" help="30329">
+                    <level>0</level>
+                    <default>4</default>
+                    <constraints>
+                        <minimum>3</minimum>
+                        <step>1</step>
+                        <maximum>5</maximum>
+                    </constraints>
+                    <control type="slider" format="integer">
+                        <popup>false</popup>
+                    </control>
+                </setting>
+                <setting id="sort_subscriptions" type="boolean" label="30015">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="shelves_as_folders" type="boolean" label="30019">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="fetch_descriptions" type="boolean" label="30161" help="30162">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="content_fanart" type="boolean" label="30264" help="30265">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="image_quality" type="integer" label="30178" help="30179">
+                    <level>0</level>
+                    <default>2</default>
+                    <constraints>
+                        <options>
+                            <option label="30180">2</option>
+                            <option label="30181">1</option>
+                            <option label="30182">0</option>
+                        </options>
+                    </constraints>
+                    <control type="spinner" format="string"/>
+                </setting>
+                <setting id="pages_per_listing" type="integer" label="30046" help="30047">
+                    <level>0</level>
+                    <default>2</default>
+                    <constraints>
+                        <minimum>1</minimum>
+                        <step>1</step>
+                        <maximum>5</maximum>
+                    </constraints>
+                    <control type="slider" format="integer">
+                        <popup>false</popup>
+                    </control>
+                </setting>
+            </group>
+            <group id="menu_filter">
+                <setting id="hide_shorts" type="boolean" label="30012">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="hide_watched" type="boolean" label="30013">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="watched_threshold" type="integer" label="30014" parent="hide_watched">
+                    <level>0</level>
+                    <default>80</default>
+                    <constraints>
+                        <minimum>10</minimum>
+                        <step>5</step>
+                        <maximum>100</maximum>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="hide_watched">true</dependency>
+                    </dependencies>
+                    <control type="slider" format="percentage">
+                        <popup>false</popup>
+                    </control>
+                </setting>
+                <setting id="channel_rows" type="integer" label="30322" help="30323">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30324">0</option>
+                            <option label="30325">1</option>
+                            <option label="30326">2</option>
+                        </options>
+                    </constraints>
+                    <control type="spinner" format="string"/>
+                </setting>
+                <setting id="hide_channel_search" type="boolean" label="30358" help="30359">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="menu_hidden" type="list[string]" label="30360" help="30361">
+                    <level>0</level>
+                    <default></default>
+                    <constraints>
+                        <options>
+                            <option label="30184">quality</option>
+                            <option label="30362">play_mode</option>
+                            <option label="30344">from_start</option>
+                            <option label="30103">channel</option>
+                            <option label="30104">related</option>
+                            <option label="30311">comments</option>
+                            <option label="30139">chapters</option>
+                            <option label="30253">rate</option>
+                            <option label="30363">watch_later</option>
+                            <option label="30277">save_to_playlist</option>
+                            <option label="30364">subscribe</option>
+                            <option label="30365">local_subscription</option>
+                            <option label="30381">favourite</option>
+                        </options>
+                        <allowempty>true</allowempty>
+                        <delimiter>|</delimiter>
+                    </constraints>
+                    <control type="list" format="string">
+                        <multiselect>true</multiselect>
+                    </control>
+                </setting>
+                <setting id="playlists_page" type="integer" label="30336" help="30337">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30338">0</option>
+                            <option label="30339">1</option>
+                            <option label="30340">2</option>
+                        </options>
+                    </constraints>
+                    <control type="spinner" format="string"/>
+                </setting>
+            </group>
+        </category>
+        <category id="playback" label="30020">
+            <group id="playback_video">
+                <setting id="audio_only" type="boolean" label="30256" help="30257">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="max_quality" type="integer" label="30021">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30025">0</option>
+                            <option label="30061">4320</option>
+                            <option label="30050">2160</option>
+                            <option label="30051">1440</option>
+                            <option label="30052">1080</option>
+                            <option label="30053">720</option>
+                            <option label="30054">480</option>
+                            <option label="30055">360</option>
+                            <option label="30056">240</option>
+                            <option label="30057">144</option>
+                        </options>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
+                    <control type="list" format="integer"/>
+                </setting>
+                <setting id="codec" type="string" label="30022">
+                    <level>0</level>
+                    <default>any</default>
+                    <constraints>
+                        <options>
+                            <option label="30028">any</option>
+                            <option label="30058">vp9</option>
+                            <option label="30059">av01</option>
+                            <option label="30060">avc1</option>
+                        </options>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
+                    <control type="list" format="string"/>
+                </setting>
+                <setting id="allow_hdr" type="boolean" label="30023">
+                    <level>0</level>
+                    <default>true</default>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="remove_similar_streams" type="boolean" label="30254" help="30255">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="live_playback" type="integer" label="30397" help="30400">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30398">0</option>
+                            <option label="30399">1</option>
+                        </options>
+                    </constraints>
+                    <control type="spinner" format="string"/>
+                </setting>
+                <setting id="related_after_playback" type="boolean" label="30318" help="30319">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+            <group id="playback_audio" label="30219">
+                <setting id="audio_track" type="string" label="30024">
+                    <level>0</level>
+                    <default>original</default>
+                    <constraints>
+                        <options>
+                            <option label="30026">original</option>
+                            <option label="30027">kodi</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
+                </setting>
+                <setting id="audio_codecs" type="list[string]" label="30220" help="30221">
+                    <level>0</level>
+                    <default>mp4a,opus,ac-3,ec-3</default>
+                    <constraints>
+                        <options>
+                            <option label="30222">mp4a</option>
+                            <option label="30223">opus</option>
+                            <option label="30224">ac-3</option>
+                            <option label="30225">ec-3</option>
+                        </options>
+                        <delimiter>,</delimiter>
+                    </constraints>
+                    <control type="list" format="string">
+                        <multiselect>true</multiselect>
+                    </control>
+                </setting>
+                <setting id="audio_codec" type="string" label="30226">
+                    <level>0</level>
+                    <default>any</default>
+                    <constraints>
+                        <options>
+                            <option label="30028">any</option>
+                            <option label="30222">mp4a</option>
+                            <option label="30223">opus</option>
+                            <option label="30224">ac-3</option>
+                            <option label="30225">ec-3</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
+                </setting>
+                <setting id="audio_surround" type="boolean" label="30227" help="30228">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+            <group id="playback_subtitles" label="30030">
+                <setting id="subs_mode" type="string" label="30229" help="30230">
+                    <level>0</level>
+                    <default>all</default>
+                    <constraints>
+                        <options>
+                            <option label="30231">all</option>
+                            <option label="30232">preferred</option>
+                            <option label="30233">preferred_en</option>
+                            <option label="30234">off</option>
+                        </options>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
+                    <control type="list" format="string"/>
+                </setting>
+                <setting id="subs_asr" type="boolean" label="30031">
+                    <level>0</level>
+                    <default>true</default>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="subs_auto" type="boolean" label="30332" help="30333">
+                    <level>0</level>
+                    <default>false</default>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="overlay_button" type="integer" label="30349" help="30350">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30351">0</option>
+                            <option label="30352">1</option>
+                            <option label="30353">2</option>
+                            <option label="30354">3</option>
+                            <option label="30355">4</option>
+                            <option label="30356">5</option>
+                            <option label="30357">6</option>
+                        </options>
+                    </constraints>
+                    <control type="spinner" format="string"/>
+                </setting>
+                <setting id="subs_translate" type="string" label="30032">
+                    <level>0</level>
+                    <default></default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
+                    <control type="edit" format="string">
+                        <heading>30032</heading>
+                    </control>
+                </setting>
+                <setting id="subs_more" type="string" label="30033">
+                    <level>1</level>
+                    <default></default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
+                    <control type="edit" format="string">
+                        <heading>30033</heading>
+                    </control>
+                </setting>
+                <setting id="subs_format" type="string" label="30235" help="30236">
+                    <level>1</level>
+                    <default>vtt</default>
+                    <constraints>
+                        <options>
+                            <option label="30237">vtt</option>
+                            <option label="30238">ttml</option>
+                        </options>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
+                    <control type="list" format="string"/>
+                </setting>
+            </group>
+            <group id="playback_sponsorblock" label="30186">
+                <setting id="sponsorblock" type="boolean" label="30187" help="30188">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="sponsorblock_categories" type="list[string]" label="30189" parent="sponsorblock">
+                    <level>0</level>
+                    <default>sponsor,selfpromo,interaction</default>
+                    <constraints>
+                        <options>
+                            <option label="30190">sponsor</option>
+                            <option label="30191">selfpromo</option>
+                            <option label="30192">interaction</option>
+                            <option label="30193">intro</option>
+                            <option label="30194">outro</option>
+                            <option label="30195">preview</option>
+                            <option label="30196">hook</option>
+                            <option label="30197">filler</option>
+                            <option label="30198">music_offtopic</option>
+                        </options>
+                        <delimiter>,</delimiter>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition setting="sponsorblock" operator="is">true</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="list" format="string">
+                        <multiselect>true</multiselect>
+                    </control>
+                </setting>
+                <setting id="sponsorblock_action" type="integer" label="30199" parent="sponsorblock">
+                    <level>0</level>
+                    <default>3</default>
+                    <constraints>
+                        <options>
+                            <option label="30200">3</option>
+                            <option label="30201">2</option>
+                        </options>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition setting="sponsorblock" operator="is">true</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="spinner" format="string"/>
+                </setting>
+                <setting id="sponsorblock_seek" type="boolean" label="30202" help="30203" parent="sponsorblock">
+                    <level>1</level>
+                    <default>false</default>
+                    <dependencies>
+                        <dependency type="enable">
+                            <and>
+                                <condition setting="sponsorblock" operator="is">true</condition>
+                                <condition setting="sponsorblock_action" operator="is">3</condition>
+                            </and>
+                        </dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+            <group id="playback_external" label="30294">
+                <setting id="external_menu" type="boolean" label="30295" help="30296">
+                    <level>1</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="external_default" type="boolean" label="30297" help="30298">
+                    <level>2</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="single_video" type="boolean" label="30367" help="30368">
+                    <level>1</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="single_audio" type="boolean" label="30369" help="30370">
+                    <level>1</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="single_subtitle" type="boolean" label="30371" help="30372">
+                    <level>1</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+            <group id="playback_experimental" label="30394">
+                <setting id="sabr_playback" type="boolean" label="30395" help="30396">
+                    <level>0</level>
+                    <default>false</default>
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition on="property" name="InfoBool">System.AddonIsEnabled(inputstream.sabr)</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+        </category>
+        <category id="maintenance" label="30150">
+            <group id="maintenance_clear" label="30160">
+                <setting id="clear_cache" type="action" label="30151">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.clearyoutube/maintenance?what=cache)</data>
+                    <control type="button" format="action">
+                        <close>false</close>
+                    </control>
+                </setting>
+                <setting id="clear_temp" type="action" label="30152">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.clearyoutube/maintenance?what=temp)</data>
+                    <control type="button" format="action">
+                        <close>false</close>
+                    </control>
+                </setting>
+                <setting id="clear_art" type="action" label="30153">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.clearyoutube/maintenance?what=art)</data>
+                    <control type="button" format="action">
+                        <close>false</close>
+                    </control>
+                </setting>
+                <setting id="clear_search" type="action" label="30154">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.clearyoutube/maintenance?what=search)</data>
+                    <control type="button" format="action">
+                        <close>false</close>
+                    </control>
+                </setting>
+                <setting id="clear_visitor" type="action" label="30155">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.clearyoutube/maintenance?what=visitor)</data>
+                    <control type="button" format="action">
+                        <close>false</close>
+                    </control>
+                </setting>
+                <setting id="clear_all" type="action" label="30156">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.clearyoutube/maintenance?what=all)</data>
+                    <control type="button" format="action">
+                        <close>false</close>
+                    </control>
+                </setting>
+            </group>
+            <group id="maintenance_import" label="30387">
+                <setting id="import_v7" type="action" label="30388" help="30389">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.clearyoutube/import/v7)</data>
+                    <control type="button" format="action">
+                        <close>false</close>
+                    </control>
+                </setting>
+            </group>
+        </category>
+        <category id="advanced" label="30143">
+            <group id="advanced_service">
+                <!-- Set once version 7's settings are carried over (see migrate.py); never shown. -->
+                <setting id="v7_migrated" type="boolean" label="30239">
+                    <level>4</level>
+                    <default>false</default>
+                    <visible>false</visible>
+                    <control type="toggle"/>
+                </setting>
+                <!-- Version 7's settings, under its ids and with its defaults, so the carry-over can read what the
+                     user chose (Kodi only reads settings this file declares); never shown. -->
+                <setting id="kodion.mpd.stream.features" type="string" label="30239">
+                    <level>4</level>
+                    <default>avc1,vp9,av01,hdr,hfr,3d,vr,prefer_dub,prefer_auto_dub,vorbis,mp4a,ssa,ac-3,ec-3,dts,vtt,filter</default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <visible>false</visible>
+                    <control type="edit" format="string"/>
+                </setting>
+                <setting id="kodion.mpd.quality.selection" type="integer" label="30239">
+                    <level>4</level>
+                    <default>4</default>
+                    <visible>false</visible>
+                    <control type="edit" format="integer"/>
+                </setting>
+                <setting id="kodion.subtitle.languages.num" type="integer" label="30239">
+                    <level>4</level>
+                    <default>0</default>
+                    <visible>false</visible>
+                    <control type="edit" format="integer"/>
+                </setting>
+                <setting id="youtube.post.play.rate" type="boolean" label="30239">
+                    <level>4</level>
+                    <default>false</default>
+                    <visible>false</visible>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="youtube.post.play.rate.playlists" type="boolean" label="30239">
+                    <level>4</level>
+                    <default>false</default>
+                    <visible>false</visible>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="kodion.audio_only" type="boolean" label="30239">
+                    <level>4</level>
+                    <default>false</default>
+                    <visible>false</visible>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="service_port" type="integer" label="30144" help="30145">
+                    <level>3</level>
+                    <default>61152</default>
+                    <constraints>
+                        <minimum>0</minimum>
+                        <maximum>65535</maximum>
+                    </constraints>
+                    <control type="edit" format="integer">
+                        <heading>30144</heading>
+                    </control>
+                </setting>
+            </group>
+            <group id="advanced_network" label="30205">
+                <setting id="proxy_type" type="integer" label="30206" help="30207">
+                    <level>2</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30208">0</option>
+                            <option label="30209">1</option>
+                            <option label="30210">2</option>
+                        </options>
+                    </constraints>
+                    <control type="spinner" format="string"/>
+                </setting>
+                <setting id="proxy_host" type="string" label="30211" help="30212">
+                    <level>2</level>
+                    <default></default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition operator="!is" setting="proxy_type">0</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="edit" format="string">
+                        <heading>30211</heading>
+                    </control>
+                </setting>
+                <setting id="proxy_port" type="integer" label="30213">
+                    <level>2</level>
+                    <default>1080</default>
+                    <constraints>
+                        <minimum>1</minimum>
+                        <maximum>65535</maximum>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition operator="!is" setting="proxy_type">0</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="edit" format="integer">
+                        <heading>30213</heading>
+                    </control>
+                </setting>
+                <setting id="proxy_username" type="string" label="30214" help="30216">
+                    <level>2</level>
+                    <default></default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition operator="!is" setting="proxy_type">0</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="edit" format="string">
+                        <heading>30214</heading>
+                    </control>
+                </setting>
+                <setting id="proxy_password" type="string" label="30215" help="30216">
+                    <level>2</level>
+                    <default></default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition operator="!is" setting="proxy_type">0</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="edit" format="string">
+                        <heading>30215</heading>
+                        <hidden>true</hidden>
+                    </control>
+                </setting>
+                <setting id="proxy_video" type="boolean" label="30217" help="30218">
+                    <level>2</level>
+                    <default>true</default>
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition operator="!is" setting="proxy_type">0</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+        </category>
+    </section>
+</settings>

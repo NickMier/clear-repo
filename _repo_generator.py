@@ -35,6 +35,14 @@ def addon_folders():
 
 def zip_addon(addon_id, version, src):
     out_dir = os.path.join(ZIPS, addon_id)
+    # keep older zips (for rollback) but refresh the artwork copies
+    if os.path.isdir(out_dir):
+        for name in os.listdir(out_dir):
+            p = os.path.join(out_dir, name)
+            if os.path.isdir(p):
+                shutil.rmtree(p)
+            elif not name.endswith(".zip"):
+                os.remove(p)
     os.makedirs(out_dir, exist_ok=True)
     zip_path = os.path.join(out_dir, f"{addon_id}-{version}.zip")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -46,11 +54,17 @@ def zip_addon(addon_id, version, src):
                 full = os.path.join(folder, f)
                 arc = os.path.join(addon_id, os.path.relpath(full, src))
                 zf.write(full, arc)
-    # Kodi shows these in the repo browser before install
-    for asset in ("icon.png", "fanart.jpg", "addon.xml"):
-        a = os.path.join(src, asset)
-        if os.path.isfile(a):
-            shutil.copy2(a, os.path.join(out_dir, asset))
+    # Kodi shows artwork in the repo browser before install. It looks for each
+    # file at zips/<id>/<path given in addon.xml <assets>>, so copy them there.
+    shutil.copy2(os.path.join(src, "addon.xml"), os.path.join(out_dir, "addon.xml"))
+    assets = ET.parse(os.path.join(src, "addon.xml")).getroot().find(".//assets")
+    for el in (assets if assets is not None else []):
+        rel = (el.text or "").strip()
+        a = os.path.join(src, rel)
+        if rel and el.tag != "screenshot" and os.path.isfile(a):
+            dest = os.path.join(out_dir, rel)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.copy2(a, dest)
     return zip_path
 
 

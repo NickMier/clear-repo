@@ -61,11 +61,9 @@
 		<source></source>
 		<disclaimer lang="en"></disclaimer>
 		<assets>
-			<icon>resources/images/ico-seren-3.png</icon>
-			<fanart>fanart-seren-3.png</fanart>
-			<clearlogo>resources/images/logo-seren-3.png</clearlogo>
-			<poster>resources/images/poster-seren-3.png</poster>
-		</assets>
+            <icon>icon.png</icon>
+            <fanart>fanart.jpg</fanart>
+        </assets>
 		<news>
 			Changelog 3.0.1
 			Fix Shuffle play copy pasta mix up		

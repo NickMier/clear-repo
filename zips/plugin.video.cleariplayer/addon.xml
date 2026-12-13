@@ -20,9 +20,9 @@
     <source>https://github.com/vonH/plugin.video.cleariplayer</source>
     <disclaimer lang="en_GB">This add-on is a front end to the BBC iPlayer website. It is not an official BBC product. A UK TV Licence is required to watch the live, catch-up, or on-demand TV content.</disclaimer>
     <assets>
-        <icon>resources/icon.png</icon>
-        <fanart>resources/fanart.jpg</fanart>
-    </assets>
+            <icon>resources/icon.png</icon>
+            <fanart>resources/fanart.jpg</fanart>
+        </assets>
     <news>Clear iPlayer 1.0.0: forked from iPlayer WWW 4.1.4. New add-on ID, updates via Clear Repo.</news>
   </extension>
 </addon>

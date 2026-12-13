@@ -9,7 +9,7 @@
         <import addon="script.module.inputstreamhelper" version="0.5.10" optional="true"/>
         <import addon="script.module.unidecode" version="1.1.1"/>
         <import addon="script.module.myconnpy" version="8.0.18"/>
-        <import addon="plugin.video.cleartube" version="1.0.0" optional="true"/>
+        <import addon="plugin.video.clearyoutube" version="1.0.0" optional="true"/>
     </requires>
     <extension point="xbmc.python.pluginsource" library="seren.py">
         <provides>video</provides>
@@ -56,14 +56,10 @@
             information on these external websites.
         </disclaimer>
         <assets>
-            <icon>resources/images/ico-seren-3.png</icon>
-            <fanart>resources/images/fanart-seren-3.png</fanart>
-            <clearlogo>resources/images/logo-seren-3.png</clearlogo>
-            <poster>resources/images/poster-seren-3.png</poster>
-            <screenshot>resources/screenshots/screenshot-01.jpg</screenshot>
-            <screenshot>resources/screenshots/screenshot-02.jpg</screenshot>
-            <screenshot>resources/screenshots/screenshot-03.jpg</screenshot>
-            <screenshot>resources/screenshots/screenshot-04.jpg</screenshot>
+            <icon>resources/images/clearstream-icon.png</icon>
+            <fanart>resources/images/clearstream-fanart.jpg</fanart>
+            <clearlogo>resources/images/clearstream-logo.png</clearlogo>
+            <poster>resources/images/clearstream-poster.png</poster>
         </assets>
         <news>ClearStream 1.0.0: forked from Seren 3.0.1 by Nixgates. New add-on ID, updates via Clear Repo.</news>
     </extension>

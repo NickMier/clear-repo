@@ -12,7 +12,7 @@ from urllib import parse
 import xbmc
 import xbmcvfs
 
-youtube_url = "plugin://plugin.video.cleartube/play/?video_id={}"
+youtube_url = "plugin://plugin.video.clearyoutube/play/?video_id={}"
 
 DIGIT_REGEX = re.compile(r"\d")
 SORT_TOKENS = [

@@ -17,6 +17,7 @@
         <source>https://github.com/NickMier/clear-repo</source>
         <assets>
             <icon>icon.png</icon>
+            <fanart>fanart.jpg</fanart>
         </assets>
     </extension>
 </addon>

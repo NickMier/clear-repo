@@ -342,8 +342,8 @@ class GlobalVariables:
         self._init_paths()
         self.DEFAULT_FANART = self.ADDON.getAddonInfo("fanart")
         self.DEFAULT_ICON = self.ADDON.getAddonInfo("icon")
-        self.DEFAULT_LOGO = f"{self.IMAGES_PATH}logo-seren-3.png"
-        self.DEFAULT_POSTER = f"{self.IMAGES_PATH}poster-seren-3.png"
+        self.DEFAULT_LOGO = f"{self.IMAGES_PATH}clearstream-logo.png"
+        self.DEFAULT_POSTER = f"{self.IMAGES_PATH}clearstream-poster.png"
         self.NEXT_PAGE_ICON = f"{self.IMAGES_PATH}next.png"
         self.init_request(argv)
         self._init_cache()

@@ -13,7 +13,7 @@ Install source (for the zip only): `https://nickmier.github.io/clear-repo/`.
 ## Installing in Kodi (you or anyone else)
 1. Settings > System > Add-ons > turn on **Unknown sources**.
 2. Settings > File manager > Add source > `https://nickmier.github.io/clear-repo/` > name it e.g. `clear`.
-3. Add-ons > Install from zip file > `clear` > `repository.clear-1.0.0.zip`.
+3. Add-ons > Install from zip file > `clear` > `repository.clear-1.0.x.zip (latest)`.
 4. Add-ons > Install from repository > Clear Repo > pick add-ons.
 
 ## Releasing an update
