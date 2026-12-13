@@ -161,13 +161,13 @@
     </extension>
 </addon>
 
-<addon id="plugin.video.clearstream" version="1.2.0" name="ClearStream" provider-name="Nick (based on Seren by Nixgates)">
+<addon id="plugin.video.clearstream" version="1.2.1" name="ClearStream" provider-name="Nick (based on Seren by Nixgates)">
     <requires>
         <import addon="xbmc.addon" version="17.9.910" />
         <import addon="xbmc.python" version="3.0.0" />
         <import addon="script.module.requests" version="2.27.0" />
         <import addon="script.module.beautifulsoup4" version="4.9.3"/>
-        <import addon="context.clearstream" version="2.2.0"/>
+        <import addon="context.clearstream" version="1.1.0"/>
         <import addon="script.module.inputstreamhelper" version="0.5.10" optional="true"/>
         <import addon="script.module.unidecode" version="1.1.1"/>
         <import addon="script.module.myconnpy" version="8.0.18"/>
@@ -223,7 +223,7 @@
             <clearlogo>resources/images/clearstream-logo.png</clearlogo>
             <poster>resources/images/clearstream-poster.png</poster>
         </assets>
-        <news>ClearStream 1.2.0: Continue watching (resume on any TV), Family watchlist shared between devices, remembers your source choice per show, instant play for ready 4K/1080p sources, new-episode alerts, provider packages shared via the sync folder.</news>
+        <news>ClearStream 1.2.1: fixes install (context menu add-on version). 1.2.0: Continue watching (resume on any TV), Family watchlist shared between devices, remembers your source choice per show, instant play for ready 4K/1080p sources, new-episode alerts, provider packages shared via the sync folder.</news>
     </extension>
 </addon>
 
