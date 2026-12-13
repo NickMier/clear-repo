@@ -267,6 +267,14 @@
         <setting label="Current backup path" type="text" id="backup_folder_display" default="" enable="false"/>
         <setting label="View full backup path" type="action" id="view_backup_path" action="RunPlugin(plugin://plugin.video.cleariptv/?mode=view_backup_path)"/>
     </category>
+    <category label="Sync between devices">
+        <setting type="lsep" label="Set up ClearIPTV once and share it with your other Kodi devices"/>
+        <setting label="Sync folder (e.g. a shared folder on your NAS)" type="folder" id="sync_folder" default="" option="writeable"/>
+        <setting label="Send this device's setup to the sync folder" type="action" id="sync_publish_btn" action="RunPlugin(plugin://plugin.video.cleariptv/?mode=sync_publish)" option="close"/>
+        <setting label="Get the setup from the sync folder now" type="action" id="sync_pull_btn" action="RunPlugin(plugin://plugin.video.cleariptv/?mode=sync_pull)" option="close"/>
+        <setting label="Keep this device updated automatically" type="bool" id="sync_auto" default="false"/>
+        <setting label="Also share watch history and resume points" type="bool" id="sync_include_history" default="false"/>
+    </category>
     <category label="Updates">
         <setting label="Current version" type="text" id="current_version_display" default="" enable="false"/>
         <setting label="Show changelog after update" type="bool" id="show_changelog_on_update" default="true"/>

@@ -19,12 +19,44 @@ import xbmcplugin
 import xbmcvfs
 
 from iptv import IPTV, build_m3u_content
-from epg import EPG, _parse_xmltv_time, epg_file_has_data
+from epg import EPG, _parse_xmltv_time, epg_file_has_data, epg_quiet_notify
 from favorites import Favorites
 from history import WatchHistory, ResumePoints, WatchedMovies, WatchedEpisodes
 from profiles import ProfileManager, RefreshTracker
 from tmdb import TMDB
 from lang import _t
+
+# --- Speed: hand each page to Kodi in one batch -----------------------------
+# Adding list items one by one costs a Python->Kodi round trip per item.
+# Buffer them and send the whole page with addDirectoryItems() when the
+# listing finishes (or if the script ends without finishing it).
+_real_add_item = xbmcplugin.addDirectoryItem
+_real_end_dir = xbmcplugin.endOfDirectory
+_pending_items = []
+
+
+def _flush_items(handle):
+    if _pending_items:
+        batch = list(_pending_items)
+        del _pending_items[:]
+        xbmcplugin.addDirectoryItems(handle, batch, len(batch))
+
+
+def _buffered_add_item(handle, url, listitem, isFolder=False, totalItems=0):
+    _pending_items.append((url, listitem, isFolder))
+    return True
+
+
+def _buffered_end_dir(handle, succeeded=True, updateListing=False, cacheToDisc=True):
+    if succeeded:
+        _flush_items(handle)
+    else:
+        del _pending_items[:]
+    return _real_end_dir(handle, succeeded, updateListing, cacheToDisc)
+
+
+xbmcplugin.addDirectoryItem = _buffered_add_item
+xbmcplugin.endOfDirectory = _buffered_end_dir
 
 addon = xbmcaddon.Addon()
 addon_handle = int(sys.argv[1])
@@ -624,29 +656,40 @@ def _prefetch_vod_info_batch(streams, base_url, user, pwd):
         finally:
             pm.active = original_active
 
-    # Throttled prefetch: max 4 concurrent threads with 200ms gap between batches
-    # to avoid overwhelming the Xtream provider.
-    batch_size = 4
-    delay_ms = 200
+    global _vod_prefetch_ran
+    _vod_prefetch_ran = True
+    # Only fetch what isn't cached yet (existence check, no JSON parse)
+    todo = [
+        s for s in streams
+        if s.get("stream_id")
+        and not os.path.exists(_cache_path(f"vod_info_{s.get('stream_id')}"))
+    ]
+    if not todo:
+        return
+    # Up to 4 requests at once (kind to the provider), no fixed pauses,
+    # and give up after 8s: anything not ready shows basic info this time
+    # and is fetched on a later visit.
+    gate = threading.Semaphore(4)
+
+    def _gated(s):
+        with gate:
+            _fetch_one(s)
+
     all_threads = []
-    for i in range(0, len(streams), batch_size):
-        batch = streams[i:i + batch_size]
-        threads = []
-        for s in batch:
-            t = threading.Thread(target=_fetch_one, args=(s,))
-            t.daemon = True
-            threads.append(t)
-            t.start()
-        all_threads.extend(threads)
-        if i + batch_size < len(streams):
-            xbmc.sleep(delay_ms)
-    # Single 15s deadline for the whole batch
-    deadline = time.monotonic() + 15
+    for s in todo:
+        t = threading.Thread(target=_gated, args=(s,))
+        t.daemon = True
+        all_threads.append(t)
+        t.start()
+    deadline = time.monotonic() + 8
     for t in all_threads:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
         t.join(timeout=remaining)
+
+
+_vod_prefetch_ran = False
 
 
 def _enrich_movie_info(s, base_url=None, user=None, pwd=None):
@@ -684,7 +727,9 @@ def _enrich_movie_info(s, base_url=None, user=None, pwd=None):
         sid = str(s.get("stream_id"))
         cname = f"vod_info_{sid}"
         info = _cache_load(cname)
-        if not info and base_url and user and pwd:
+        # If the page already ran a batch prefetch, don't fetch again one
+        # by one (that made pages crawl when the provider was slow).
+        if not info and base_url and user and pwd and not _vod_prefetch_ran:
             # On-demand fallback: prefetch missed this movie or cache is empty, fetch it now
             try:
                 info = IPTV.get_vod_info(base_url, user, pwd, sid)
@@ -959,7 +1004,7 @@ def _cache_load(name):
         return None
 
 
-def _cache_save(name, data):
+def _cache_save(name, data, durable=True):
     profile = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
     if not os.path.exists(profile):
         os.makedirs(profile)
@@ -969,12 +1014,14 @@ def _cache_save(name, data):
         json.dump(data, f)
         # Durability: atomic rename is not enough on Android — without fsync
         # the rename can land before the data, leaving a zero-byte cache file
-        # after a crash / power loss.
-        try:
-            f.flush()
-            os.fsync(f.fileno())
-        except OSError:
-            pass
+        # after a crash / power loss. Derived files (category shards) skip it:
+        # if one is damaged it is simply rebuilt from the main cache.
+        if durable:
+            try:
+                f.flush()
+                os.fsync(f.fileno())
+            except OSError:
+                pass
     os.replace(tmp_file, cache_file)
 
 
@@ -1167,17 +1214,57 @@ def _get_cached_xtream_categories(url, user, pwd, stype):
     return data
 
 
+def _xtream_shard_key(stype, category_id):
+    return f"xtream_streams_{stype}_c{category_id}"
+
+
+def _write_xtream_shards(stype, data, source, main_mtime):
+    """Split the full list into one small file per category, so opening a
+    category reads only that category instead of the provider's whole list."""
+    by_cat = {}
+    for s in data:
+        by_cat.setdefault(str(s.get("category_id", "")), []).append(s)
+    for cid, items in by_cat.items():
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", cid):
+            continue  # unusual id: never shard (avoids file-name collisions)
+        try:
+            _cache_save(
+                _xtream_shard_key(stype, cid),
+                {"_src": source, "_v": main_mtime, "_data": items},
+                durable=False,
+            )
+        except Exception as e:
+            _log(f"Category shard write warning ({stype}/{cid}): {e}")
+            return
+
+
 def _get_cached_xtream_streams(url, user, pwd, stype, category_id=None):
     if not url or not user or not pwd:
         return []
     key = f"xtream_streams_{stype}"
-    cached = _cache_load(key)
     source = f"{url}|{user}|{pwd}"
+    main_path = _cache_path(key)
+    # Fast path: a single category, served from its own small shard file
+    if category_id and re.fullmatch(r"[A-Za-z0-9_-]+", str(category_id)) and _cache_valid(key):
+        try:
+            main_mtime = os.path.getmtime(main_path)
+            shard = _cache_load(_xtream_shard_key(stype, category_id))
+            if (
+                isinstance(shard, dict)
+                and shard.get("_src") == source
+                and shard.get("_v") == main_mtime
+            ):
+                return shard.get("_data") or []
+        except OSError:
+            pass
+    cached = _cache_load(key)
     if isinstance(cached, dict) and cached.get("_src") == source and _cache_valid(key):
         data = cached.get("_data") or []
+        fresh = False
     else:
         data = IPTV.get_xtream_streams(url, user, pwd, stype, None)
         _cache_save(key, {"_src": source, "_data": data})
+        fresh = True
         # Sidecar: cache category counts so xtream_categories() never loads all streams just for counts
         counts = {}
         for s in data:
@@ -1185,7 +1272,17 @@ def _get_cached_xtream_streams(url, user, pwd, stype, category_id=None):
             counts[cid] = counts.get(cid, 0) + 1
         _cache_save(f"xtream_counts_{stype}", counts)
     if category_id:
+        # Shards missing or out of date: rebuild them all once from this load
+        try:
+            _write_xtream_shards(stype, data, source, os.path.getmtime(main_path))
+        except OSError as e:
+            _log(f"Category shard rebuild skipped: {e}")
         return [s for s in data if str(s.get("category_id", "")) == str(category_id)]
+    if fresh:
+        try:
+            _write_xtream_shards(stype, data, source, os.path.getmtime(main_path))
+        except OSError as e:
+            _log(f"Category shard build skipped: {e}")
     return data
 
 
@@ -1221,7 +1318,7 @@ def _validate_pvr_epg_m3u_match(m3u_path, epg_path):
         if m3u_ids and epg_ids and not (m3u_ids & epg_ids):
             _log("PVR WARNING: M3U tvg-ids and EPG channel IDs have zero overlap. EPG guide will be empty.")
             try:
-                xbmcgui.Dialog().notification("ClearIPTV", _t(30892), xbmcgui.NOTIFICATION_WARNING, 5000)
+                epg_quiet_notify(_t(30892), "epg_mismatch")
             except Exception:
                 pass
     except Exception as e:
@@ -2110,47 +2207,47 @@ def play_stream(
 
 
 def _monitor_playback(name, url, stype="live", profile_num=None, upnext_data=None, stream_id=""):
-    """Background thread to save resume position, detect stream failures, and notify Up Next."""
+    """Background thread to save resume position and notify Up Next.
+
+    Live TV has no resume point or Up Next, so nothing is monitored for it.
+    The loop wakes every second (and exits the moment playback stops or Kodi
+    shuts down) but only writes the resume file every 10 seconds, plus a
+    final save on stop, so stopping a stream is instant."""
+    if stype == "live" and not upnext_data:
+        return
     pnum = profile_num if profile_num is not None else pm.active
 
     def _worker():
         player = xbmc.Player()
-        xbmc.sleep(3000)  # wait for playback to stabilize
+        monitor = xbmc.Monitor()
+        # Wait up to 10s for playback to actually start
+        for _ in range(20):
+            if player.isPlaying() or monitor.waitForAbort(0.5):
+                break
         if not player.isPlaying():
-            # Only show error for movies/series, not live TV (user can stop anytime)
-            if stype not in ("live", "movie", "series"):
-                _log(f"Playback failed to start for: {name}")
-                retry = xbmcgui.Dialog().yesno(
-                    _t(30031),
-                    _t(30053).format(name),
-                    yeslabel=_t(30166),
-                    nolabel=_t(30161),
-                )
-                if retry:
-                    li = xbmcgui.ListItem(path=url)
-                    li.setProperty("IsPlayable", "true")
-                    _prepare_playback_item(li)
-                    _set_live_props(li)
-                    player.play(url, li)
             return
+        resume = _resume_db(pnum)
         upnext_sent = False
         cached_dur = 0
+        last_pos = 0
+        last_saved = 0.0
         upnext_dur_warned = False
-        while player.isPlaying():
+        upnext_on = (
+            bool(upnext_data)
+            and addon.getSetting("series_upnext_enabled").lower() == "true"
+            and xbmc.getCondVisibility("System.HasAddon(service.upnext)")
+        )
+        while player.isPlaying() and not monitor.abortRequested():
             try:
                 pos = player.getTime()
                 dur = player.getTotalTime()
                 if dur > 0:
                     cached_dur = dur
-                    _resume_db(pnum).save_position(name, url, pos, dur)
-                    if stream_id:
-                        _save_playback_duration(stream_id, dur)
-                if (
-                    upnext_data
-                    and addon.getSetting("series_upnext_enabled").lower() == "true"
-                    and xbmc.getCondVisibility("System.HasAddon(service.upnext)")
-                    and not upnext_sent
-                ):
+                    last_pos = pos
+                    if time.monotonic() - last_saved >= 10:
+                        resume.save_position(name, url, pos, dur)
+                        last_saved = time.monotonic()
+                if upnext_on and not upnext_sent:
                     if cached_dur > 0 and (cached_dur - pos) <= 60:
                         try:
                             import base64
@@ -2176,9 +2273,19 @@ def _monitor_playback(name, url, stype="live", profile_num=None, upnext_data=Non
                     elif cached_dur == 0 and pos > 120 and not upnext_dur_warned:
                         _log("Up Next: stream duration unavailable, skipping upnext notification")
                         upnext_dur_warned = True
-            except Exception as e:
-                _log(f"Playback monitoring error: {e}")
-            xbmc.sleep(5000)
+            except Exception:
+                # getTime() raises in the instant playback stops: just exit
+                break
+            if monitor.waitForAbort(1):
+                break
+        # Final save with the last known position (once, after stop)
+        try:
+            if cached_dur > 0 and last_pos > 0:
+                resume.save_position(name, url, last_pos, cached_dur)
+                if stream_id:
+                    _save_playback_duration(stream_id, cached_dur)
+        except Exception as e:
+            _log(f"Final resume save error: {e}")
 
     t = threading.Thread(target=_worker)
     t.daemon = True
@@ -4535,6 +4642,12 @@ def manage_active_profiles():
 def main_menu():
     _log("Opening main menu")
 
+    # Pull shared setup from the sync folder (throttled, silent if nothing new)
+    try:
+        _sync_auto_check()
+    except Exception as e:
+        _log(f"Sync auto check error: {e}")
+
     # PVR Favorites sync — runs only when main menu opens, not on every navigation
     try:
         _safe_sync_pvr_favorites_startup()
@@ -6264,7 +6377,7 @@ def m3u_group(group, profile_num=None, page=1):
     pnum = profile_num or pm.active
     epg = EPG(addon, profile_num=pnum)
     if show_epg:
-        epg.load()
+        epg.load_now()
         if epg.is_refreshing:
             _log("EPG background refresh in progress - showing cached/stale data")
     creds = _get_credentials_for_profile(pnum)
@@ -6461,7 +6574,7 @@ def xtream_streams(stype, cat_id, page=1, adult="0", profile_num=None):
                 pass  # Malformed "added" field — keep provider order
 
     epg = EPG(addon, profile_num=pnum)
-    epg.load()
+    epg.load_now()
     if epg.is_refreshing:
         _log("EPG background refresh in progress - showing cached/stale data")
 
@@ -7507,7 +7620,7 @@ def unified_search(query, stype=None):
     pwd = creds.get("xtream_password", "")
     qlower = query.lower()
     epg = EPG(addon, profile_num=pm.active)
-    epg.load()
+    epg.load_now()
     show_epg = _epg_enabled()
     hide_adult = addon.getSetting("hide_adult_categories").lower() == "true"
 
@@ -7727,7 +7840,7 @@ def search_m3u(query=None, stype=None):
         show_epg = _epg_enabled()
         epg = EPG(addon, profile_num=pm.active)
         if show_epg:
-            epg.load()
+            epg.load_now()
         creds = _get_credentials()
         channels = _get_cached_m3u_channels(creds.get("m3u_url", ""))
         qlower = query.lower()
@@ -7946,7 +8059,7 @@ def search_all_profiles_combined(query):
             try:
                 epg = EPG(addon, profile_num=profile_num)
                 if show_epg:
-                    epg.load()
+                    epg.load_now()
                     if epg.is_refreshing:
                         _log(
                             "EPG background refresh in progress - showing cached/stale data"
@@ -8350,7 +8463,7 @@ def _fav_render_items(items, source_folder=None, profile_num=None):
     epg = None
     if has_live and _epg_enabled():
         epg = EPG(addon, profile_num=profile_num or pm.active)
-        epg.load()
+        epg.load_now()
     for item in items:
         stype = item.get("stype", "live")
         name = item.get("name", "Unknown")
@@ -9827,6 +9940,210 @@ def _sync_restored_settings(use_whitelist=True):
         _log(f"Settings sync warning: {e}")
 
 
+# --- Sync between devices ----------------------------------------------------
+# One device publishes its setup to a shared folder (e.g. an SMB share on a
+# NAS); the others pull it, manually or automatically when ClearIPTV opens.
+# Only this device's own settings (its PVR instance ids, the sync settings
+# themselves, version bookkeeping) are never overwritten.
+SYNC_ZIP = "cleariptv-sync.zip"
+SYNC_STAMP = "cleariptv-sync.json"
+_SYNC_LOCAL_STAMP = "sync_last_applied.txt"
+_SYNC_SKIP_SETTINGS = {
+    "sync_folder",
+    "sync_auto",
+    "sync_include_history",
+    "pvr_main_instance_id",
+    "pvr_favs_instance_id",
+    "current_version_display",
+    "last_seen_version",
+    "last_pvr_profile",
+    "backup_folder_display",
+}
+_SYNC_HISTORY_PREFIXES = ("watch_history_", "resume_points_")
+
+
+def _sync_target(name):
+    folder = (addon.getSetting("sync_folder") or "").strip()
+    if not folder:
+        return ""
+    if "://" in folder:
+        return folder.rstrip("/") + "/" + name
+    return os.path.join(folder, name)
+
+
+def _sync_file_allowed(fname, include_history):
+    if "/" in fname or "\\" in fname or fname.startswith("."):
+        return False
+    if fname == "settings.xml":
+        return True
+    if fname.startswith(_SYNC_HISTORY_PREFIXES):
+        return include_history
+    return any(fname.startswith(p) for p in _BACKUP_ALLOWED_PREFIXES)
+
+
+def _sync_local_stamp_path():
+    return os.path.join(
+        xbmcvfs.translatePath(addon.getAddonInfo("profile")), _SYNC_LOCAL_STAMP
+    )
+
+
+def _sync_read_local_stamp():
+    try:
+        with open(_sync_local_stamp_path(), "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except (FileNotFoundError, OSError):
+        return ""
+
+
+def _sync_write_local_stamp(stamp):
+    try:
+        with open(_sync_local_stamp_path(), "w", encoding="utf-8") as f:
+            f.write(stamp)
+    except OSError as e:
+        _log(f"Sync stamp write warning: {e}")
+
+
+def _sync_read_remote_stamp():
+    path = _sync_target(SYNC_STAMP)
+    if not path or not xbmcvfs.exists(path):
+        return None
+    f = xbmcvfs.File(path)
+    try:
+        return json.loads(f.read() or "{}")
+    finally:
+        f.close()
+
+
+def sync_publish():
+    """Send this device's setup to the sync folder."""
+    if not addon.getSetting("sync_folder").strip():
+        xbmcgui.Dialog().ok("ClearIPTV", "Choose a sync folder first (Settings > Sync between devices).")
+        return
+    include_history = addon.getSetting("sync_include_history").lower() == "true"
+    profile_path = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
+    tmp_zip = os.path.join(xbmcvfs.translatePath("special://temp/"), SYNC_ZIP)
+    try:
+        count = 0
+        with zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+            for fname in sorted(os.listdir(profile_path)):
+                fpath = os.path.join(profile_path, fname)
+                if os.path.isfile(fpath) and _sync_file_allowed(fname, include_history):
+                    zf.write(fpath, fname)
+                    count += 1
+        if not xbmcvfs.copy(tmp_zip, _sync_target(SYNC_ZIP)):
+            raise IOError("could not write to the sync folder")
+        stamp = {
+            "stamp": datetime.datetime.now().strftime("%Y%m%d%H%M%S") + uuid.uuid4().hex[:6],
+            "from": xbmc.getInfoLabel("System.FriendlyName") or "Kodi",
+            "version": addon.getAddonInfo("version"),
+            "files": count,
+        }
+        f = xbmcvfs.File(_sync_target(SYNC_STAMP), "w")
+        try:
+            f.write(json.dumps(stamp))
+        finally:
+            f.close()
+        _sync_write_local_stamp(stamp["stamp"])
+        _log(f"Sync: published {count} file(s)")
+        xbmcgui.Dialog().notification("ClearIPTV", "Setup sent to the sync folder", xbmcgui.NOTIFICATION_INFO, 3000)
+    except Exception as e:
+        _log(f"Sync publish failed: {e}")
+        xbmcgui.Dialog().ok("ClearIPTV", f"Couldn't send the setup to the sync folder.\n\n{e}")
+    finally:
+        try:
+            os.remove(tmp_zip)
+        except OSError:
+            pass
+
+
+def sync_pull(auto=False):
+    """Apply the setup from the sync folder. Returns True if anything changed."""
+    if not addon.getSetting("sync_folder").strip():
+        if not auto:
+            xbmcgui.Dialog().ok("ClearIPTV", "Choose a sync folder first (Settings > Sync between devices).")
+        return False
+    try:
+        remote = _sync_read_remote_stamp()
+    except Exception as e:
+        _log(f"Sync: couldn't read the sync folder: {e}")
+        remote = None
+    if not remote or not remote.get("stamp"):
+        if not auto:
+            xbmcgui.Dialog().ok("ClearIPTV", "No shared setup found in the sync folder yet. Use 'Send this device's setup' on your main device first.")
+        return False
+    if auto and remote["stamp"] == _sync_read_local_stamp():
+        return False
+    include_history = addon.getSetting("sync_include_history").lower() == "true"
+    profile_path = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
+    tmp_zip = os.path.join(xbmcvfs.translatePath("special://temp/"), "cleariptv-sync-in.zip")
+    try:
+        if not xbmcvfs.copy(_sync_target(SYNC_ZIP), tmp_zip):
+            raise IOError("could not read the shared setup")
+        applied = 0
+        with zipfile.ZipFile(tmp_zip, "r") as zf:
+            names = [n for n in zf.namelist() if _sync_file_allowed(n, include_history)]
+            if "settings.xml" in names:
+                root = ET.fromstring(zf.read("settings.xml"))
+                for el in root.iter("setting"):
+                    sid = el.get("id")
+                    if not sid or sid in _SYNC_SKIP_SETTINGS:
+                        continue
+                    val = (el.text or "").strip()
+                    if addon.getSetting(sid) != val:
+                        addon.setSetting(sid, val)
+                        applied += 1
+            for n in names:
+                if n == "settings.xml":
+                    continue
+                target = os.path.join(profile_path, n)
+                tmp = target + ".tmp"
+                with open(tmp, "wb") as f:
+                    f.write(zf.read(n))
+                os.replace(tmp, target)
+                applied += 1
+        _sync_write_local_stamp(remote["stamp"])
+        # Same follow-up as a restore: fresh caches, PVR rebuilt for the new setup
+        for flag in ("credentials_saved", "pvr_sync_after_profile_load.flag"):
+            with open(os.path.join(profile_path, flag), "w", encoding="utf-8") as f:
+                f.write("1")
+        try:
+            _cache_clear_all()
+        except Exception as e:
+            _log(f"Sync cache clear warning: {e}")
+        _log(f"Sync: applied setup from {remote.get('from', '?')} ({applied} change(s))")
+        xbmcgui.Dialog().notification(
+            "ClearIPTV", f"Setup updated from {remote.get('from', 'sync folder')}", xbmcgui.NOTIFICATION_INFO, 3000
+        )
+        if not auto:
+            xbmc.executebuiltin("Container.Update(plugin://plugin.video.cleariptv/,replace)")
+        return True
+    except Exception as e:
+        _log(f"Sync pull failed: {e}")
+        if not auto:
+            xbmcgui.Dialog().ok("ClearIPTV", f"Couldn't apply the shared setup.\n\n{e}")
+        return False
+    finally:
+        try:
+            os.remove(tmp_zip)
+        except OSError:
+            pass
+
+
+def _sync_auto_check():
+    """Called when the main menu opens: at most every 15 minutes per session."""
+    if addon.getSetting("sync_auto").lower() != "true":
+        return
+    win = xbmcgui.Window(10000)
+    last = win.getProperty("cleariptv.sync.checked")
+    try:
+        if last and time.time() - float(last) < 900:
+            return
+    except ValueError:
+        pass
+    win.setProperty("cleariptv.sync.checked", str(time.time()))
+    sync_pull(auto=True)
+
+
 def clear_provider_metadata_cache():
     """Clear provider metadata caches: vod_info and playback_duration only.
     Navigation caches (data_cache_*) are handled by Profiles cache."""
@@ -10911,6 +11228,10 @@ elif mode == "hide_all_subcats":
         args.get("action", ["hide"])[0],
         args.get("pnum", [None])[0],
     )
+elif mode == "sync_publish":
+    sync_publish()
+elif mode == "sync_pull":
+    sync_pull(auto=False)
 elif mode == "backup_settings":
     try:
         backup_settings()

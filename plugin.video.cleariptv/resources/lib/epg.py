@@ -161,9 +161,15 @@ class EPG:
         self.cache_file = os.path.join(
             self.profile_path, f"epg_cache_profile_{active_profile}.json"
         )
+        # Small "now and next" slice of the guide, used by channel lists so
+        # they don't have to load days of guide data on every page.
+        self.now_file = os.path.join(
+            self.profile_path, f"epg_now_profile_{active_profile}.json"
+        )
         self.programs = {}
         self.channel_names = {}
         self._program_starts = {}
+        self._id_index = None
         self.is_refreshing = False
         self._bg_thread = None
 
@@ -306,15 +312,10 @@ class EPG:
                 root = self._try_fetch_epg(fallback_url)
         if root is None:
             self.programs = {}
-            # Notify user that EPG failed
-            try:
-                import xbmcgui
-
-                xbmcgui.Dialog().notification(
-                    "ClearIPTV", _t(30757), xbmcgui.NOTIFICATION_WARNING, 5000
-                )
-            except Exception as e:
-                _epg_log(f"EPG notify warning: {e}")
+            # Never interrupt viewing: log always, show at most one pop-up
+            # per Kodi session, and only when nothing is playing.
+            _epg_log("EPG data could not be loaded (keeping previous guide data)")
+            epg_quiet_notify(_t(30757), "epg_fail")
             return
 
         lang_pref = (self.addon.getSetting("epg_language") or "").lower()
@@ -420,7 +421,73 @@ class EPG:
             )
             self._bg_thread.start()
 
+    NOW_SLICE_MAX_AGE = 3600  # rebuild the slice at least hourly
+    NOW_SLICE_AHEAD = 12 * 3600
+
+    def load_now(self):
+        """Fast load for channel lists: only programmes from 'now' onwards.
+
+        Falls back to the full load() (including its background refresh
+        logic) when the slice is missing, out of date, or the cache expired."""
+        try:
+            force_startup = (
+                self.addon.getSetting("epg_force_refresh_startup").lower() == "true"
+            )
+            if (
+                os.path.exists(self.now_file)
+                and self._cache_valid()
+                and not (force_startup and not self._startup_already_forced())
+            ):
+                with open(self.now_file, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if (
+                    data.get("source_mtime") == os.path.getmtime(self.cache_file)
+                    and time.time() - data.get("built", 0) < self.NOW_SLICE_MAX_AGE
+                ):
+                    self.programs = data.get("programs", {})
+                    self._program_starts = data.get("program_starts", {})
+                    self.channel_names = data.get("channel_names", {})
+                    self._id_index = None
+                    return
+        except Exception as e:
+            _epg_log(f"EPG now-slice load failed, using full guide: {e}")
+        self.load()
+        self._write_now_slice()
+
+    def _write_now_slice(self):
+        try:
+            if not self.programs or not self._program_starts or not os.path.exists(self.cache_file):
+                return
+            import bisect
+
+            raw_now = time.time() - (self.offset_hours * 3600)
+            progs_out, starts_out = {}, {}
+            for cid, progs in self.programs.items():
+                starts = self._program_starts.get(cid)
+                if not starts or len(starts) != len(progs):
+                    continue
+                lo = max(bisect.bisect_right(starts, raw_now) - 1, 0)
+                hi = bisect.bisect_right(starts, raw_now + self.NOW_SLICE_AHEAD) + 8
+                if lo >= len(progs):
+                    continue
+                progs_out[cid] = progs[lo:hi]
+                starts_out[cid] = starts[lo:hi]
+            data = {
+                "built": time.time(),
+                "source_mtime": os.path.getmtime(self.cache_file),
+                "programs": progs_out,
+                "program_starts": starts_out,
+                "channel_names": self.channel_names,
+            }
+            tmp = self.now_file + f".tmp.{uuid.uuid4().hex[:8]}"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            os.replace(tmp, self.now_file)
+        except Exception as e:
+            _epg_log(f"EPG now-slice write failed: {e}")
+
     def load(self):
+        self._id_index = None
         force_startup = (
             self.addon.getSetting("epg_force_refresh_startup").lower() == "true"
         )
@@ -453,29 +520,41 @@ class EPG:
             return ts
         return ts + (self.offset_hours * 3600)
 
+    def _build_id_index(self):
+        lower, as_str = {}, {}
+        for cid in self.programs:
+            lower.setdefault(cid.lower(), cid)
+            as_str.setdefault(str(cid), cid)
+        self._id_index = (lower, as_str, list(lower.items()), {}, id(self.programs))
+
     def _find_channel_id(self, channel_id, channel_name=""):
         if not channel_id and not channel_name:
             return None
         # Exact ID match
         if channel_id and channel_id in self.programs:
             return channel_id
+        if self._id_index is None or self._id_index[4] != id(self.programs):
+            self._build_id_index()
+        lower, as_str, lower_items, memo, _ = self._id_index
+        key = (channel_id, channel_name)
+        if key in memo:
+            return memo[key]
+        found = None
+        name_lower = channel_name.lower() if channel_name else ""
         # Name match (case-insensitive, exact)
-        if channel_name:
-            name_lower = channel_name.lower()
-            for cid in self.programs:
-                if cid.lower() == name_lower:
-                    return cid
+        if name_lower and name_lower in lower:
+            found = lower[name_lower]
         # Numeric ID vs string match
-        if channel_id:
-            for cid in self.programs:
-                if str(cid) == str(channel_id):
-                    return cid
-        # Partial name match
-        if channel_name:
-            for cid in self.programs:
-                if name_lower in cid.lower() or cid.lower() in name_lower:
-                    return cid
-        return None
+        if found is None and channel_id and str(channel_id) in as_str:
+            found = as_str[str(channel_id)]
+        # Partial name match (precomputed lowercase ids, same order as before)
+        if found is None and name_lower:
+            for cl, cid in lower_items:
+                if name_lower in cl or cl in name_lower:
+                    found = cid
+                    break
+        memo[key] = found
+        return found
 
     def get_current_program(self, channel_id, channel_name=""):
         matched_id = self._find_channel_id(channel_id, channel_name)
@@ -595,6 +674,27 @@ def epg_file_has_data(epg_path):
                     return True
     except Exception:
         return False
+
+
+def epg_quiet_notify(message, key):
+    """Show an EPG warning only if nothing is playing and it hasn't been shown
+    this Kodi session. Guide problems should never pop up over live TV."""
+    try:
+        import xbmc
+        import xbmcgui
+
+        if xbmc.Player().isPlaying():
+            return
+        win = xbmcgui.Window(10000)
+        prop = f"cleariptv.notified.{key}"
+        if win.getProperty(prop):
+            return
+        win.setProperty(prop, "1")
+        xbmcgui.Dialog().notification(
+            "ClearIPTV", message, xbmcgui.NOTIFICATION_WARNING, 4000
+        )
+    except Exception as e:
+        _epg_log(f"EPG notify warning: {e}")
 
 
 def _parse_xmltv_time(ts):
