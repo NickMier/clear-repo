@@ -1202,29 +1202,63 @@ def _cache_cleanup_stale():
 # Applied where the cached lists are read, so it covers every menu, search,
 # On now and the Live TV (PVR) channel list.
 _prefix_re_cache = {"raw": None, "re": None}
+# Short codes (2-3 letters) at the start of a group name: "NL | Sport", "|DE| ..."
 _PREFIX_DETECT_RE = re.compile(r"^[\W_]*([A-Za-z]{2,3})(?![A-Za-z0-9])")
+# Full names before a separator: "GERMANY | Sport", "LATIN AMERICA: Kids"
+_NAME_DETECT_RE = re.compile(r"^[\W_]*([A-Za-z][A-Za-z &'.]{3,30}?)\s*[|:\]\u258e\u2502/\-\u2013]")
+
+
+def _parse_hidden_entries(raw):
+    """Entries are separated by commas (or ; |). Short ones (<=3 chars) are
+    codes matched at the start; longer ones are names matched as whole
+    words anywhere in the group name."""
+    out = []
+    for e in re.split(r"[,;|]+", raw or ""):
+        e = " ".join(e.split())
+        if not e:
+            continue
+        # Old style "NL DE FR" (spaces only, all short) still works
+        parts = e.split(" ")
+        if len(parts) > 1 and all(len(x) <= 3 for x in parts):
+            out.extend(parts)
+        elif re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 &'.\-]{0,40}", e):
+            out.append(e)
+    return out
 
 
 def _hidden_prefix_re():
     raw = (addon.getSetting("hidden_group_prefixes") or "").strip()
     if raw != _prefix_re_cache["raw"]:
-        codes = [c.upper() for c in re.split(r"[\s,;|]+", raw) if re.fullmatch(r"[A-Za-z0-9]{1,6}", c or "")]
-        _prefix_re_cache["raw"] = raw
-        _prefix_re_cache["re"] = (
-            re.compile(r"^[\W_]*(?:" + "|".join(map(re.escape, sorted(set(codes)))) + r")(?![A-Za-z0-9])", re.IGNORECASE)
+        entries = _parse_hidden_entries(raw)
+        codes = sorted({e.upper() for e in entries if len(e) <= 3})
+        names = sorted({e.lower() for e in entries if len(e) > 3}, key=len, reverse=True)
+        code_rx = (
+            re.compile(r"^[\W_]*(?:" + "|".join(map(re.escape, codes)) + r")(?![A-Za-z0-9])", re.IGNORECASE)
             if codes else None
         )
+        name_rx = (
+            re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(re.escape(n).replace(r"\ ", r"\s+") for n in names) + r")(?![A-Za-z0-9])", re.IGNORECASE)
+            if names else None
+        )
+        _prefix_re_cache["raw"] = raw
+        _prefix_re_cache["re"] = (code_rx, name_rx) if (code_rx or name_rx) else None
     return _prefix_re_cache["re"]
 
 
 def _group_hidden(name):
     rx = _hidden_prefix_re()
-    return bool(rx and name and rx.match(name))
+    if not rx or not name:
+        return False
+    code_rx, name_rx = rx
+    return bool((code_rx and code_rx.match(name)) or (name_rx and name_rx.search(name)))
 
 
 def _hidden_prefix_signature():
     rx = _hidden_prefix_re()
-    return hashlib.md5(rx.pattern.encode("utf-8")).hexdigest()[:8] if rx else "none"
+    if not rx:
+        return "none"
+    pat = "||".join(r.pattern if r else "" for r in rx)
+    return hashlib.md5(pat.encode("utf-8")).hexdigest()[:8]
 
 
 def _get_cached_m3u_channels(m3u_url, raw=False):
@@ -5417,10 +5451,15 @@ def choose_hidden_prefixes():
     counts = {}
 
     def _count(name):
+        seen = set()
         m = _PREFIX_DETECT_RE.match(name or "")
         if m:
-            code = m.group(1).upper()
-            counts[code] = counts.get(code, 0) + 1
+            seen.add(m.group(1).upper())
+        m = _NAME_DETECT_RE.match(name or "")
+        if m and len(m.group(1).strip()) > 3:
+            seen.add(" ".join(m.group(1).split()).title())
+        for key in seen:
+            counts[key] = counts.get(key, 0) + 1
 
     busy = xbmcgui.DialogProgress()
     busy.create("ClearIPTV", "Reading your provider's groups...")
@@ -5453,14 +5492,16 @@ def choose_hidden_prefixes():
         xbmcgui.Dialog().ok("ClearIPTV", "No language prefixes found in your provider's group names.")
         return
     codes = sorted(counts, key=lambda k: (-counts[k], k))
-    current = {c.upper() for c in re.split(r"[\s,;|]+", addon.getSetting("hidden_group_prefixes") or "") if c}
+    current = _parse_hidden_entries(addon.getSetting("hidden_group_prefixes"))
+    current_keys = {c.upper() for c in current}
     labels = [f"{code}  [COLOR gray]({counts[code]} groups)[/COLOR]" for code in codes]
-    pre = [i for i, code in enumerate(codes) if code in current]
-    chosen = xbmcgui.Dialog().multiselect("Hide groups starting with...", labels, preselect=pre)
+    pre = [i for i, code in enumerate(codes) if code.upper() in current_keys]
+    chosen = xbmcgui.Dialog().multiselect("Hide groups by language or country", labels, preselect=pre)
     if chosen is None:
         return
-    keep_other = [c for c in current if c not in counts]  # typed codes not seen now
-    value = ", ".join(sorted(keep_other + [codes[i] for i in chosen]))
+    seen_keys = {c.upper() for c in counts}
+    keep_other = [c for c in current if c.upper() not in seen_keys]  # typed entries not listed now
+    value = ", ".join(sorted(set(keep_other + [codes[i] for i in chosen]), key=str.upper))
     addon.setSetting("hidden_group_prefixes", value)
     xbmcgui.Dialog().notification(
         "ClearIPTV", f"Hidden: {value}" if value else "No groups hidden", xbmcgui.NOTIFICATION_INFO, 3000
