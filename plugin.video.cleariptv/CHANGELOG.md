@@ -1,5 +1,10 @@
 To disable changelog go to Tools/Settings/Update
 
+Version 1.2.3 (ClearIPTV)
+
+- Faster channel start: Kodi is told the stream type up front instead of probing for it
+- Stream health no longer restarts a channel that is simply slow to start; it only reconnects once the picture has started and then freezes or drops
+
 Version 1.2.2 (ClearIPTV)
 
 - Fix: if pause/rewind (FFmpeg Direct) can't start a channel, ClearIPTV plays it the normal way instead and stops using pause/rewind until Kodi restarts

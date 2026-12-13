@@ -2071,6 +2071,16 @@ def _timeshift_enabled():
 
 def _set_live_props(li):
     li.setContentLookup(False)
+    # Tell Kodi what kind of stream this is up front. Without it the player
+    # sees "x-directory/normal" and spends a long time probing before the
+    # picture starts.
+    try:
+        path = (li.getPath() or "").split("|")[0].split("?")[0].lower()
+    except Exception:
+        path = ""
+    is_hls = path.endswith(".m3u8")
+    if path.startswith("http"):
+        li.setMimeType("application/vnd.apple.mpegurl" if is_hls else "video/mp2t")
     if not _timeshift_enabled():
         return
     # Pause and rewind live TV: play through FFmpeg Direct in timeshift mode
@@ -2078,11 +2088,7 @@ def _set_live_props(li):
     li.setProperty("inputstream", "inputstream.ffmpegdirect")
     li.setProperty("inputstream.ffmpegdirect.is_realtime_stream", "true")
     li.setProperty("inputstream.ffmpegdirect.stream_mode", "timeshift")
-    try:
-        path = (li.getPath() or "").split("|")[0].lower()
-    except Exception:
-        path = ""
-    if ".m3u8" in path:
+    if is_hls:
         li.setProperty("inputstream.ffmpegdirect.manifest_type", "hls")
 
 
@@ -2405,10 +2411,22 @@ def _watch_live_health(name, reconnect=True):
     def _worker():
         player = _HealthPlayer()
         monitor = xbmc.Monitor()
-        for _ in range(30):  # up to 15s for playback to start
-            if player.isPlaying() or player.ended or monitor.waitForAbort(0.5):
+        # Wait up to 40s for the picture to actually start (the clock moving).
+        # A slow start is never treated as a freeze.
+        picture = False
+        for _ in range(80):
+            if player.user_stopped or player.ended or monitor.waitForAbort(0.5):
                 break
-        if not player.isPlaying():
+            if player.isPlaying():
+                try:
+                    if player.getTime() > 0:
+                        picture = True
+                        break
+                except Exception:
+                    pass
+        if player.user_stopped:
+            return
+        if not picture:
             # Didn't start. If pause/rewind (FFmpeg Direct) was in use, switch
             # it off for this Kodi session and play the channel the normal way.
             if used_timeshift and not player.user_stopped:
