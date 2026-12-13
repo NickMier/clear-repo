@@ -38,8 +38,8 @@ def enabled(addon):
 def _remote_dir(addon):
     folder = (addon.getSetting("sync_folder") or "").strip()
     if "://" in folder:
-        return folder.rstrip("/") + "/ClearIPTV/watched/"
-    return os.path.join(folder, "ClearIPTV", "watched") + os.sep
+        return folder.rstrip("/") + "/cleariptv/watched/"
+    return os.path.join(folder, "cleariptv", "watched") + os.sep
 
 
 def _read_remote_json(path):

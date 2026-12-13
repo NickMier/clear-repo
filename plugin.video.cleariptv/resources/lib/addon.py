@@ -10508,7 +10508,7 @@ _SYNC_SKIP_SETTINGS = {
 _SYNC_HISTORY_PREFIXES = ("watch_history_", "resume_points_")
 
 
-SYNC_SUBFOLDER = "ClearIPTV"  # created inside the chosen folder (same as ClearStream)
+SYNC_SUBFOLDER = "cleariptv"  # created inside the chosen folder (same as ClearStream)
 
 
 def _sync_dir():
@@ -10541,7 +10541,7 @@ def _sync_ensure_dir():
     if not xbmcvfs.exists(d):
         xbmcvfs.mkdirs(d.rstrip("/\\"))
         if not xbmcvfs.exists(d):
-            raise IOError(f"can't create the ClearIPTV folder in {_safe_path(folder)}")
+            raise IOError(f"can't create the cleariptv folder in {_safe_path(folder)}")
 
 
 def _sync_put(local_path, name):
