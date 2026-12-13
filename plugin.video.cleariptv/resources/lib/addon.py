@@ -471,14 +471,10 @@ def _apply_buffer_fix():
         f"Buffer fix applied via advancedsettings.xml: {size_mb}MB, read factor {read_factor}x"
     )
 
-    if adv_existed:
-        if xbmcgui.Dialog().yesno(_t(30726), _t(30792)):
-            _restart_or_prompt()
-    else:
-        _log(
-            "Buffer fix advancedsettings.xml created for the first time; "
-            "restart prompt skipped"
-        )
+    # No restart prompt: Kodi picks the new buffer values up the next time it
+    # starts. (A prompt here fired after every update, and two add-ons
+    # writing different buffer values would keep re-triggering it.)
+    _log("Buffer settings saved; they apply the next time Kodi starts")
 
 
 def _run_one_time_bootstrap():

@@ -1,5 +1,9 @@
 To disable changelog go to Tools/Settings/Update
 
+Version 1.2.1 (ClearIPTV)
+
+- No more "buffering settings updated - restart Kodi" prompt: new buffer values simply apply at the next Kodi start
+
 Version 1.2.0 (ClearIPTV)
 
 - Pause and rewind live TV (in ClearIPTV and Kodi's Live TV section)
