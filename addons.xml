@@ -132,11 +132,11 @@
   </extension>
 </addon>
 
-<addon id="plugin.video.cleariptv" name="ClearIPTV" version="1.2.1" provider-name="Nick (based on XStream Player by Pesicp)">
+<addon id="plugin.video.cleariptv" name="ClearIPTV" version="1.2.2" provider-name="Nick (based on XStream Player by Pesicp)">
     <requires>
         <import addon="xbmc.python" version="3.0.1"/>
         <import addon="script.module.requests" version="2.22.0"/>
-        <import addon="inputstream.ffmpegdirect" version="21.0.0"/>
+        <import addon="inputstream.ffmpegdirect" version="21.0.0" optional="true"/>
         <import addon="pvr.iptvsimple" version="21.4.0"/>
         <import addon="service.upnext" version="1.1.0" optional="true"/>
     </requires>

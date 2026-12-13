@@ -2060,7 +2060,13 @@ def _prefetch_all_data():
 
 
 def _timeshift_enabled():
-    return addon.getSetting("live_timeshift").lower() != "false"
+    """Pause/rewind is used only if it's switched on, FFmpeg Direct is
+    installed and enabled, and it hasn't failed already this Kodi session."""
+    if addon.getSetting("live_timeshift").lower() == "false":
+        return False
+    if xbmcgui.Window(10000).getProperty("cleariptv.timeshift.failed"):
+        return False
+    return bool(xbmc.getCondVisibility("System.AddonIsEnabled(inputstream.ffmpegdirect)"))
 
 
 def _set_live_props(li):
@@ -2280,8 +2286,9 @@ def _monitor_playback(name, url, stype="live", profile_num=None, upnext_data=Non
     shuts down) but only writes the resume file every 10 seconds, plus a
     final save on stop, so stopping a stream is instant."""
     if stype == "live":
-        if addon.getSetting("stream_auto_reconnect").lower() != "false":
-            _watch_live_health(name)
+        _watch_live_health(
+            name, reconnect=addon.getSetting("stream_auto_reconnect").lower() != "false"
+        )
         return
     pnum = profile_num if profile_num is not None else pm.active
 
@@ -2383,7 +2390,7 @@ class _HealthPlayer(xbmc.Player):
         self.ended = True
 
 
-def _watch_live_health(name):
+def _watch_live_health(name, reconnect=True):
     """Stream health for live TV: if the picture freezes (not paused) for
     15 seconds, or the stream drops on its own, quietly reconnect. Up to 3
     quick retries; a stream that played fine for a minute starts again at 1.
@@ -2393,14 +2400,23 @@ def _watch_live_health(name):
     except ValueError:
         rc = 0
     replay = _replay_url()
+    used_timeshift = _timeshift_enabled()
 
     def _worker():
         player = _HealthPlayer()
         monitor = xbmc.Monitor()
         for _ in range(30):  # up to 15s for playback to start
-            if player.isPlaying() or monitor.waitForAbort(0.5):
+            if player.isPlaying() or player.ended or monitor.waitForAbort(0.5):
                 break
         if not player.isPlaying():
+            # Didn't start. If pause/rewind (FFmpeg Direct) was in use, switch
+            # it off for this Kodi session and play the channel the normal way.
+            if used_timeshift and not player.user_stopped:
+                xbmcgui.Window(10000).setProperty("cleariptv.timeshift.failed", "1")
+                _log("Timeshift playback failed; retrying without pause/rewind for this session")
+                xbmc.executebuiltin(f"PlayMedia({replay})")
+            return
+        if not reconnect:
             return
         try:
             playing_file = player.getPlayingFile()

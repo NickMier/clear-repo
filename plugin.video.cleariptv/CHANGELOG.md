@@ -1,5 +1,10 @@
 To disable changelog go to Tools/Settings/Update
 
+Version 1.2.2 (ClearIPTV)
+
+- Fix: if pause/rewind (FFmpeg Direct) can't start a channel, ClearIPTV plays it the normal way instead and stops using pause/rewind until Kodi restarts
+- Pause/rewind only used when FFmpeg Direct is installed and enabled
+
 Version 1.2.1 (ClearIPTV)
 
 - No more "buffering settings updated - restart Kodi" prompt: new buffer values simply apply at the next Kodi start
