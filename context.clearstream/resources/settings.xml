@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<settings version="1">
+    <section id="context.clearstream">
+        <category id="general" label="30009">
+            <group id="1" label="30009">
+                <setting id="context.clearstream.quickResume" type="boolean" label="30000" help="">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="context.clearstream.shuffle" type="boolean" label="30001" help="">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="context.clearstream.playFromRandomPoint" type="boolean" label="30002" help="">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="context.clearstream.rescrape" type="boolean" label="30003" help="">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="context.clearstream.rescrape_ss" type="boolean" label="30010" help="">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="context.clearstream.sourceSelect" type="boolean" label="30004" help="">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="context.clearstream.findSimilar" type="boolean" label="30005" help="">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="context.clearstream.browseShow" type="boolean" label="30006" help="">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="context.clearstream.browseSeason" type="boolean" label="30007" help="">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="context.clearstream.traktManager" type="boolean" label="30008" help="">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+        </category>
+    </section>
+</settings>

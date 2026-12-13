@@ -1,6 +1,140 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addons>
-<addon id="plugin.video.clear.xstream" name="XStream Player (Clear)" version="1.0.0" provider-name="Nick (based on XStream Player by Pesicp)">
+<addon id="context.clearstream" version="1.0.0" name="ClearStream - Global Context Menu Items" provider-name="Nick (based on Seren by Nixgates)">
+	<requires>
+		<import addon="xbmc.addon" version="17.9.910" />
+		<import addon="xbmc.python" version="3.0.0" />
+	</requires>
+	<extension point="kodi.context.item">
+		<menu id="kodi.core.main">
+			<item library="context.py" args="quickRresume">
+				<label>$ADDON[context.clearstream 30000]</label>
+				<visible>String.IsEmpty(Window(home).Property(context.clearstream.quickResume)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+String.IsEqual(ListItem.dbtype,tvshow)</visible>
+			</item>
+			<item library="context.py" args="shuffle">
+				<label>$ADDON[context.clearstream 30001]</label>
+				<visible>String.IsEmpty(Window(home).Property(context.clearstream.shuffle)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+[String.IsEqual(ListItem.dbtype,tvshow)|String.IsEqual(ListItem.dbtype,episode)]</visible>
+			</item>
+			<item library="context.py" args="playFromRandomPoint">
+				<label>$ADDON[context.clearstream 30002]</label>
+				<visible>String.IsEmpty(Window(home).Property(context.clearstream.playFromRandomPoint)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+String.IsEqual(ListItem.dbtype,tvshow)</visible>
+			</item>
+			<item library="context.py" args="rescrape">
+				<label>$ADDON[context.clearstream 30003]</label>
+				<visible>String.IsEmpty(Window(home).Property(context.clearstream.rescrape)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+[String.IsEqual(ListItem.dbtype,episode)|String.IsEqual(ListItem.dbtype,movie)]</visible>
+			</item>
+			<item library="context.py" args="rescrape_ss">
+				<label>$ADDON[context.clearstream 30010]</label>
+				<visible>String.IsEmpty(Window(home).Property(context.clearstream.rescrape_ss)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+[String.IsEqual(ListItem.dbtype,episode)|String.IsEqual(ListItem.dbtype,movie)]</visible>
+			</item>
+			<item library="context.py" args="sourceSelect">
+				<label>$ADDON[context.clearstream 30004]</label>
+				<visible>String.IsEmpty(Window(home).Property(context.clearstream.sourceSelect)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+[String.IsEqual(ListItem.dbtype,episode)|String.IsEqual(ListItem.dbtype,movie)]</visible>
+			</item>
+			<item library="context.py" args="findSimilar">
+				<label>$ADDON[context.clearstream 30005]</label>
+				<visible>String.IsEmpty(Window(home).Property(context.clearstream.findSimilar)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+[String.IsEqual(ListItem.dbtype,tvshow)|String.IsEqual(ListItem.dbtype,movie)]</visible>
+			</item>
+			<item library="context.py" args="browseShow">
+				<label>$ADDON[context.clearstream 30006]</label>
+				<visible>String.IsEmpty(Window(home).Property(context.clearstream.browseShow)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+[String.IsEqual(ListItem.dbtype,episode)|String.IsEqual(ListItem.dbtype,season)|String.IsEqual(ListItem.dbtype,tvshow)]</visible>
+			</item>
+			<item library="context.py" args="browseSeason">
+				<label>$ADDON[context.clearstream 30007]</label>
+				<visible>String.IsEmpty(Window(home).Property(context.clearstream.browseSeason)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+[String.IsEqual(ListItem.dbtype,episode)]</visible>
+			</item>
+			<item library="context.py" args="traktManager">
+				<label>$ADDON[context.clearstream 30008]</label>
+				<visible>String.IsEmpty(Window(home).Property(context.clearstream.traktManager)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+[String.IsEqual(ListItem.dbtype,episode)|String.IsEqual(ListItem.dbtype,tvshow)|String.IsEqual(ListItem.dbtype,season)|String.IsEqual(ListItem.dbtype,movie)]</visible>
+			</item>
+		</menu>
+	</extension>
+	<extension point="xbmc.service" library="service.py" />
+	<extension point="xbmc.addon.metadata">
+		<summary lang="en">ClearStream - Global Context Menu Items</summary>
+		<summary lang="nl">ClearStream - Algemene contextmenu-items</summary>
+		<description lang="en">Adds Context Menu items for ClearStream menu items throughout Kodi</description>
+		<description lang="nl">Voegt contextmenu-items toe voor ClearStream-menu-items in Kodi</description>
+		<platform>all</platform>
+		<license>GNU GENERAL PUBLIC LICENSE. Version 3, 29 June 2007</license>
+		<forum></forum>
+		<website></website>
+		<source></source>
+		<disclaimer lang="en"></disclaimer>
+		<assets>
+			<icon>resources/images/ico-seren-3.png</icon>
+			<fanart>fanart-seren-3.png</fanart>
+			<clearlogo>resources/images/logo-seren-3.png</clearlogo>
+			<poster>resources/images/poster-seren-3.png</poster>
+		</assets>
+		<news>
+			Changelog 3.0.1
+			Fix Shuffle play copy pasta mix up		
+			Resolve settings not showing in Kodi
+
+			Changelog 3.0.0
+			Re-write of context menu addon, supporting py3 only (Matrix and above)
+			Update icons to match ClearStream 3.0.0 release
+			Update language support set to match ClearStream (add auto-translated Hebrew)
+
+			Changelog 2.2.0
+			Added "Rescrape and Source Select" context menu item.
+
+			Changelog 2.1.2
+			Added Polish translation
+
+			Changelog 2.1.1:
+			Implemented a workaround for broken future.backports module method (fixes Leia issues)
+
+			Changelog 2.1.0:
+			Refactored code to modern standards
+			Use backported URL lib for py2 to ensure unicode compatibility
+			Extracted out common functions and reused
+			Add settings to enable/disable individual items
+			Add more localizations
+			Add GitHub issue templates
+
+			Changelog 2.0.2:
+			Make python version agnostic
+
+			Changelog 2.0.1:
+			Fixed addon icons/fanart
+
+			Changelog 2.0.0:
+			Rework for ClearStream 2.0
+		</news>
+	</extension>
+</addon>
+
+<addon id="plugin.video.cleariplayer" name="Clear iPlayer" version="1.0.0" provider-name="Nick (based on iPlayer WWW by CaptainT, Cas, ihurst, primaeval)">
+  <requires>
+    <import addon="xbmc.python" version="3.0.0"/>
+    <import addon="script.module.requests" version="2.7.0"/>
+    <import addon="inputstream.adaptive" version="2.6.0"/>
+    <import addon="script.module.pytz"/>
+    <import addon="script.module.tzlocal"/>
+    <import addon="resource.images.cleariplayer" version="1.0.0"/>
+  </requires>
+  <extension point="xbmc.python.pluginsource" library="default.py">
+        <provides>audio video</provides>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="en_GB">TV and Radio from BBC iPlayer</summary>
+    <description lang="en_GB">This add-on enables playing of Live and Catchup TV (UK only) and Radio content (UK or international) from the BBC iPlayer website. It is not created, maintained or in any way affiliated with the BBC. The add-on only provides an interface to access the BBC iPlayer website from Kodi.</description>
+    <platform>all</platform>
+    <license>GPL-2.0-or-later</license>
+    <forum>https://forum.kodi.tv/showthread.php?tid=353349</forum>
+    <source>https://github.com/vonH/plugin.video.cleariplayer</source>
+    <disclaimer lang="en_GB">This add-on is a front end to the BBC iPlayer website. It is not an official BBC product. A UK TV Licence is required to watch the live, catch-up, or on-demand TV content.</disclaimer>
+    <assets>
+        <icon>resources/icon.png</icon>
+        <fanart>resources/fanart.jpg</fanart>
+    </assets>
+    <news>Clear iPlayer 1.0.0: forked from iPlayer WWW 4.1.4. New add-on ID, updates via Clear Repo.</news>
+  </extension>
+</addon>
+
+<addon id="plugin.video.cleariptv" name="ClearIPTV" version="1.0.0" provider-name="Nick (based on XStream Player by Pesicp)">
     <requires>
         <import addon="xbmc.python" version="3.0.1"/>
         <import addon="script.module.requests" version="2.22.0"/>
@@ -11,14 +145,118 @@
         <provides>video</provides>
     </extension>
     <extension point="xbmc.addon.metadata">
-        <summary lang="en_GB">XStream Player - Organised M3U &amp; Xtream player</summary>
-        <description lang="en_GB">A clean M3U &amp; Xtream player with proper sorting: PVR, Live TV, Movies, Series and Replay, plus EPG support.&#10;&#10;Clear Repo edition, based on XStream Player by Pesicp (MIT licence). Updates are delivered through Clear Repo.</description>
+        <summary lang="en_GB">ClearIPTV - Organised M3U &amp; Xtream player</summary>
+        <description lang="en_GB">A clean M3U &amp; Xtream player with proper sorting: PVR, Live TV, Movies, Series and Replay, plus EPG support.&#10;&#10;ClearIPTV is based on XStream Player by Pesicp (MIT licence). Updates are delivered through Clear Repo.</description>
         <platform>all</platform>
         <license>MIT</license>
         <source>https://github.com/NickMier/clear-repo</source>
         <assets>
             <icon>icon.png</icon>
         </assets>
+    </extension>
+</addon>
+
+<addon id="plugin.video.clearstream" version="1.0.0" name="ClearStream" provider-name="Nick (based on Seren by Nixgates)">
+    <requires>
+        <import addon="xbmc.addon" version="17.9.910" />
+        <import addon="xbmc.python" version="3.0.0" />
+        <import addon="script.module.requests" version="2.27.0" />
+        <import addon="script.module.beautifulsoup4" version="4.9.3"/>
+        <import addon="context.clearstream" version="2.2.0"/>
+        <import addon="script.module.inputstreamhelper" version="0.5.10" optional="true"/>
+        <import addon="script.module.unidecode" version="1.1.1"/>
+        <import addon="script.module.myconnpy" version="8.0.18"/>
+        <import addon="plugin.video.cleartube" version="1.0.0" optional="true"/>
+    </requires>
+    <extension point="xbmc.python.pluginsource" library="seren.py">
+        <provides>video</provides>
+    </extension>
+    <extension point="xbmc.service" library="service.py"/>
+    <extension point="xbmc.addon.metadata">
+        <reuselanguageinvoker>false</reuselanguageinvoker>
+        <summary lang="en">ClearStream - Modular Multi-source Addon</summary>
+        <description lang="en">ClearStream is a modular provider based, cloud service streaming software that is tightly
+            interwoven with Trakt. ClearStream provides the freedom to view media from a single menu system from service
+            providers of the users choosing. Please Note: This addon requires the use of a compatible cloud service.
+        &#10;&#10;ClearStream is based on Seren by Nixgates (GPL-3.0). Updates are delivered through Clear Repo.</description>
+        <platform>all</platform>
+        <license>GNU GENERAL PUBLIC LICENSE. Version 3, 29 June 2007</license>
+        <forum/>
+        <website>https://github.com/nixgates/plugin.video.clearstream</website>
+        <source>https://github.com/nixgates/plugin.video.clearstream</source>
+        <disclaimer lang="en">
+            Last updated: November 14, 2024.
+            The information contained within the ClearStream software (the "Service") is for general information purposes
+            only.
+            The author assumes no responsibility for errors, omissions in the contents on the Service, nor does it
+            assume responsibility for any material provided by any external services.
+            The use of the Service does not author the user to engage in any kind of illegal, criminal or tortious
+            activity through the use of the software, including infringement of any third party intellectual property
+            rights (including without limitation copyright, trade marks, patent, trade secrets and confidential
+            information), fraud, child pornography, trafficking in obscene material, violation of applicable export
+            restrictions, drug dealing, gambling, harassment, stalking, spamming, hacking, sending of viruses or other
+            harmful files or illegal posting of computer passwords or computer code.
+            The user is responsible for all their activity in connection with the use of the Service and the author
+            reserves the right to report any potentially criminal activity to appropriate law enforcement agencies.
+            The user must not transmit to or via the Service, any material that may infringe the intellectual property
+            rights of any third party, or any defamatory, derogatory or offensive material or publication.
+            In no event shall the author of this software be liable for any special, direct, indirect, consequential, or
+            incidental damages or any damages whatsoever, whether in an action of contract, negligence or other tort,
+            arising out of or in connection with the use of the Service or the contents of the Service.
+            The author reserves the right to make additions, deletions, or modification to the contents on the Service
+            at any time without prior notice.
+            The author of this software does not warrant that the software is free of viruses or other harmful
+            components.
+            ClearStream may contain links to external websites that are not provided or maintained by or in any way affiliated
+            with the author.
+            Please note that the author does not guarantee the accuracy, relevance, timeliness, or completeness of any
+            information on these external websites.
+        </disclaimer>
+        <assets>
+            <icon>resources/images/ico-seren-3.png</icon>
+            <fanart>resources/images/fanart-seren-3.png</fanart>
+            <clearlogo>resources/images/logo-seren-3.png</clearlogo>
+            <poster>resources/images/poster-seren-3.png</poster>
+            <screenshot>resources/screenshots/screenshot-01.jpg</screenshot>
+            <screenshot>resources/screenshots/screenshot-02.jpg</screenshot>
+            <screenshot>resources/screenshots/screenshot-03.jpg</screenshot>
+            <screenshot>resources/screenshots/screenshot-04.jpg</screenshot>
+        </assets>
+        <news>ClearStream 1.0.0: forked from Seren 3.0.1 by Nixgates. New add-on ID, updates via Clear Repo.</news>
+    </extension>
+</addon>
+
+<addon id="plugin.video.cleartube" name="ClearTube" version="1.0.0" provider-name="Nick (based on YouTube by anxdpanic, bromix, MoojMidge)">
+    <requires>
+        <import addon="xbmc.python" version="3.0.1"/>
+        <import addon="inputstream.adaptive" version="21.0.0"/>
+        <import addon="script.module.pyqrcode" version="1.2.1"/>
+    </requires>
+    <extension point="xbmc.python.pluginsource" library="default.py">
+        <provides>video</provides>
+    </extension>
+    <extension point="xbmc.python.script" library="tv.py">
+        <provides>executable</provides>
+    </extension>
+    <extension point="xbmc.service" library="service.py"/>
+    <extension point="xbmc.addon.metadata">
+        <summary lang="en_GB">Browse and watch YouTube with the TV layout</summary>
+        <description lang="en_GB">Browse YouTube the way the TV app shows it: the TV sidebar, shelves, subscriptions, library and search, with full video information and DASH/HLS playback through InputStream Adaptive. Sign in with a TV code, customise the main menu, hide Shorts or watched videos, and set preferred quality, codec and subtitle languages.</description>
+        <platform>all</platform>
+        <license>GPL-3.0-only</license>
+        <website>https://github.com/anxdpanic/plugin.video.cleartube</website>
+        <source>https://github.com/anxdpanic/plugin.video.cleartube</source>
+        <news>ClearTube 1.0.0: forked from the official YouTube add-on (8.0.0 beta 16 source). New add-on ID, updates via Clear Repo.</news>
+        <assets>
+            <icon>resources/media/icon.png</icon>
+            <fanart>resources/media/fanart.jpg</fanart>
+            <screenshot>resources/screenshots/screenshot-01.jpg</screenshot>
+            <screenshot>resources/screenshots/screenshot-02.jpg</screenshot>
+            <screenshot>resources/screenshots/screenshot-03.jpg</screenshot>
+            <screenshot>resources/screenshots/screenshot-04.jpg</screenshot>
+            <screenshot>resources/screenshots/screenshot-05.jpg</screenshot>
+        </assets>
+        <reuselanguageinvoker>true</reuselanguageinvoker>
     </extension>
 </addon>
 
@@ -38,5 +276,29 @@
             <icon>icon.png</icon>
         </assets>
     </extension>
+</addon>
+
+<addon id="resource.images.cleariplayer" name="Clear iPlayer Images" version="1.0.0" provider-name="Nick (based on work by CaptainT, primaeval)">
+  <requires>
+    <import addon="kodi.resource" version="1.0.0"/>
+  </requires>
+  <extension point="kodi.resource.images" compile="false"/>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="en_GB">Logos and artwork for the iPlayer WWW add-on</summary>
+    <description lang="en_GB">This add-on contains logs and other artwork used in the iPlayer WWW add-on for Kodi.</description>
+    <platform>all</platform>
+    <license>GPL-2.0-or-later</license>
+    <forum>https://forum.kodi.tv/showthread.php?tid=353349</forum>
+    <source>https://github.com/CaptainTK/resource.images.cleariplayer</source>
+    <disclaimer lang="en_GB">This add-on is not an official BBC product. All content was created by the providers or otherwise mentioned individuals.</disclaimer>
+    <assets>
+        <icon>resources/icon.png</icon>
+        <fanart>resources/fanart.jpg</fanart>
+    </assets>
+    <news>
+v1.0.0
+Initial release.
+   </news>
+  </extension>
 </addon>
 </addons>

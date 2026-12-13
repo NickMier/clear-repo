@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 plugin.video.cleartube
+"""Starting a video part way in, and playing it as audio or video whatever the Audio only setting says.
+
+Kodi ignores StartOffset on an item a plugin resolves when the item it was asked to play didn't carry one
+(a .strm file, a favourite, Player.Open), so the plugin leaves the start time here and the service seeks once
+the video is playing.
+
+Also showing full screen what the viewer picked. Kodi only does so for a playlist's first video, and still counts a
+playlist started while an earlier one plays as past it, so that one would play behind the page it was picked on.
+
+Kodi keeps a resume point per play URL, so the way to play a video is passed beside the URL rather than in
+it: played as audio or with video, it is the listed URL, and stopping either way resumes from there."""
+import json
+import re
+import time
+
+import xbmc
+import xbmcgui
+
+from . import kodi
+
+PROPERTY = 'youtube.start_at'
+MODE_PROPERTY = 'youtube.play_mode'
+FULLSCREEN_PROPERTY = 'youtube.fullscreen'
+FULLSCREEN_WAIT = 120  # seconds the picked video has to start (it may ask for a quality first)
+TOLERANCE = 2.0  # seconds: already this close (StartOffset did work), so don't seek again
+SUBTITLES_SETTING = 'subs_auto'
+OWN_MANIFEST = re.compile(r'/mpd/[A-Za-z0-9_-]{11}\.mpd')  # what the add-on's videos play from
+
+
+def request(video_id, seconds):
+    """From the plugin: start this video at `seconds` once it plays."""
+    try:
+        seconds = float(seconds)
+    except (TypeError, ValueError):
+        return
+    if seconds > 0:
+        xbmcgui.Window(10000).setProperty(PROPERTY, json.dumps({'v': video_id, 't': seconds}))
+
+
+def request_fullscreen(video_id):
+    """From where the viewer picks a video: show it full screen once it plays."""
+    xbmcgui.Window(10000).setProperty(FULLSCREEN_PROPERTY,
+                                      json.dumps({'v': video_id, 'until': time.time() + FULLSCREEN_WAIT}))
+
+
+def request_mode(video_id, mode):
+    """From a menu: play this video's next start as 'audio' or 'video'."""
+    xbmcgui.Window(10000).setProperty(MODE_PROPERTY, json.dumps({'v': video_id, 'mode': mode}))
+
+
+def take_mode(video_id):
+    """The way a menu asked to play this video ('audio' or 'video'), once; None when nothing asked."""
+    window = xbmcgui.Window(10000)
+    raw = window.getProperty(MODE_PROPERTY)
+    if not raw:
+        return None
+    window.clearProperty(MODE_PROPERTY)
+    wanted = json.loads(raw)
+    return wanted['mode'] if wanted.get('v') == video_id else None
+
+
+class StartAt(xbmc.Player):
+    """Lives in the service; seeks a video the plugin asked to start part way in."""
+
+    def onAVStarted(self):  # noqa: N802 (Kodi API)
+        window = xbmcgui.Window(10000)
+        raw = window.getProperty(PROPERTY)
+        if not raw:
+            return
+        window.clearProperty(PROPERTY)
+        wanted = json.loads(raw)
+        try:
+            if wanted['v'] in self.getPlayingFile() and abs(self.getTime() - wanted['t']) > TOLERANCE:
+                self.seekTime(wanted['t'])
+        except RuntimeError:  # playback already ended
+            pass
+
+
+class Fullscreen(xbmc.Player):
+    """Lives in the service; brings up the full screen video once the picked one plays. Only picking asks for
+    it: a playlist moving on by itself leaves the viewer where they are."""
+
+    def onAVStarted(self):  # noqa: N802 (Kodi API)
+        window = xbmcgui.Window(10000)
+        raw = window.getProperty(FULLSCREEN_PROPERTY)
+        if not raw:
+            return
+        wanted = json.loads(raw)
+        if time.time() > wanted['until']:
+            window.clearProperty(FULLSCREEN_PROPERTY)
+            return
+        try:
+            if wanted['v'] not in self.getPlayingFile():
+                return  # e.g. the video being left starts its streams again
+        except RuntimeError:  # playback already ended
+            return
+        window.clearProperty(FULLSCREEN_PROPERTY)
+        if self.isPlayingVideo():
+            xbmc.executebuiltin('ActivateWindow(fullscreenvideo)')
+
+
+def subtitle_index(streams, language):
+    """The subtitle stream to show: the first in `language` (Kodi names them in ISO 639-2, "eng"), else the
+    first; None when there are none. The manifest lists a language's uploaded tracks before its auto-generated
+    ones, so an uploaded one wins and an auto-generated one stands in when it's all there is."""
+    if not streams:
+        return None
+    return next((index for index, stream in enumerate(streams) if stream == language), 0)
+
+
+class SubtitlesOn(xbmc.Player):
+    """Lives in the service; with Turn on subtitles automatically, shows the subtitles of the add-on's video once
+    it plays, in Kodi's language when it has some (see subtitle_index)."""
+
+    def onAVStarted(self):  # noqa: N802 (Kodi API)
+        if not kodi.setting_bool(SUBTITLES_SETTING):
+            return
+        try:
+            if not self.isPlayingVideo() or not OWN_MANIFEST.search(self.getPlayingFile()):
+                return
+            streams = self.getAvailableSubtitleStreams()
+        except RuntimeError:  # playback already ended
+            return
+        index = subtitle_index(streams, xbmc.convertLanguage(kodi.language()[0], xbmc.ISO_639_2))
+        if index is not None:
+            self.setSubtitleStream(index)
+            self.showSubtitles(True)
