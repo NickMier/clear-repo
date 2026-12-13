@@ -252,8 +252,8 @@
     </extension>
 </addon>
 
-<addon id="repository.clear" name="Clear Repo" version="1.0.1" provider-name="Nick">
-    <extension point="xbmc.addon.repository" name="Clear Repo">
+<addon id="repository.clear" name="ClearRepo" version="1.0.2" provider-name="Nick">
+    <extension point="xbmc.addon.repository" name="ClearRepo">
         <dir>
             <info compressed="false">https://raw.githubusercontent.com/NickMier/clear-repo/main/addons.xml</info>
             <checksum>https://raw.githubusercontent.com/NickMier/clear-repo/main/addons.xml.md5</checksum>
@@ -261,7 +261,7 @@
         </dir>
     </extension>
     <extension point="xbmc.addon.metadata">
-        <summary lang="en_GB">Clear Repo - Nick's Kodi add-ons</summary>
+        <summary lang="en_GB">ClearRepo - Nick's Kodi add-ons</summary>
         <description lang="en_GB">Improved versions of popular Kodi add-ons, kept up to date automatically.</description>
         <platform>all</platform>
         <assets>
