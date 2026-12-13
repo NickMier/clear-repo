@@ -265,8 +265,8 @@
         <description lang="en_GB">Improved versions of popular Kodi add-ons, kept up to date automatically.</description>
         <platform>all</platform>
         <assets>
-            <icon>icon.png</icon>
-            <fanart>fanart.jpg</fanart>
+            <icon>clearrepo-icon.png</icon>
+            <fanart>clearrepo-fanart.jpg</fanart>
         </assets>
     </extension>
 </addon>
