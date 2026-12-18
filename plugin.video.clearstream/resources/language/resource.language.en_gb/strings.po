@@ -3903,7 +3903,7 @@ msgid "IMDb"
 msgstr ""
 
 msgctxt "#30967"
-msgid "IMDb, or TMDb/Trakt when there's no IMDb score"
+msgid "IMDb, or the info screen rating when there's no IMDb score"
 msgstr ""
 
 msgctxt "#30968"

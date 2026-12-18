@@ -252,9 +252,14 @@ class ListBuilder:
         if score > 0:
             return f"{name}  [COLOR FFF5C518][B]IMDb[/B] {score:.1f}[/COLOR]"
         if self.list_rating == 2:
-            for key in ("rating.tmdb", "rating.trakt"):
+            # Same score the info screen shows (ClearStream's main rating,
+            # from whichever source it has), then any single source.
+            candidates = [info.get("rating")] + [
+                (info.get(k) or {}).get("rating") for k in ("rating.tmdb", "rating.trakt", "rating.tvdb")
+            ]
+            for value in candidates:
                 try:
-                    alt = float((info.get(key) or {}).get("rating") or 0)
+                    alt = float(value or 0)
                 except (TypeError, ValueError):
                     alt = 0
                 if alt > 0:
