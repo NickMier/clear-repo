@@ -3993,3 +3993,267 @@ msgstr ""
 msgctxt "#30989"
 msgid "Kodi web server password (for Send to another TV)"
 msgstr ""
+
+msgctxt "#31000"
+msgid "Built-in sources"
+msgstr ""
+
+msgctxt "#31001"
+msgid "Use CocoScrapers (when the CocoScrapers module is installed)"
+msgstr ""
+
+msgctxt "#31002"
+msgid "CocoScrapers settings (choose which scrapers run)"
+msgstr ""
+
+msgctxt "#31003"
+msgid "Use Easynews"
+msgstr ""
+
+msgctxt "#31004"
+msgid "Easynews username"
+msgstr ""
+
+msgctxt "#31005"
+msgid "Easynews password"
+msgstr ""
+
+msgctxt "#31006"
+msgid "Easynews adult filter"
+msgstr ""
+
+msgctxt "#31007"
+msgid "Check Easynews account"
+msgstr ""
+
+msgctxt "#31008"
+msgid "Easynews is working. Its links will show alongside your other sources."
+msgstr ""
+
+msgctxt "#31009"
+msgid "Enter your Easynews username and password first."
+msgstr ""
+
+msgctxt "#31010"
+msgid "Easynews didn't accept that username or password."
+msgstr ""
+
+msgctxt "#31011"
+msgid "Couldn't reach Easynews. Check the internet connection and try again."
+msgstr ""
+
+msgctxt "#31020"
+msgid "Watch together with..."
+msgstr ""
+
+msgctxt "#31021"
+msgid "Starting on {}. It may take a minute to find a source..."
+msgstr ""
+
+msgctxt "#31022"
+msgid "{} didn't start playing. Check it's on and try again."
+msgstr ""
+
+msgctxt "#31023"
+msgid "Watching together with {}"
+msgstr ""
+
+msgctxt "#31024"
+msgid "Stopped watching together. Both TVs carry on separately."
+msgstr ""
+
+msgctxt "#31025"
+msgid "Watch together on another TV"
+msgstr ""
+
+msgctxt "#31026"
+msgid "Play this on another TV too, kept in step: pause, play or skip on either TV"
+msgstr ""
+
+msgctxt "#31027"
+msgid "Stop watching together"
+msgstr ""
+
+msgctxt "#31028"
+msgid "Let the TVs carry on separately"
+msgstr ""
+
+msgctxt "#31030"
+msgid "This week"
+msgstr ""
+
+msgctxt "#31031"
+msgid "New episodes this week"
+msgstr ""
+
+msgctxt "#31032"
+msgid "Episodes of shows you watch, from yesterday to a week ahead"
+msgstr ""
+
+msgctxt "#31033"
+msgid "New films to watch at home"
+msgstr ""
+
+msgctxt "#31034"
+msgid "Films released online in the UK in the last week or coming in the next"
+msgstr ""
+
+msgctxt "#31035"
+msgid "No new episodes of your shows this week."
+msgstr ""
+
+msgctxt "#31036"
+msgid "Couldn't find this week's new films right now."
+msgstr ""
+
+msgctxt "#31037"
+msgid "New episodes and films arriving this week"
+msgstr ""
+
+msgctxt "#31038"
+msgid "Show 'This week' on the home screen"
+msgstr ""
+
+msgctxt "#31040"
+msgid "Home screen rows"
+msgstr ""
+
+msgctxt "#31041"
+msgid "Next up"
+msgstr ""
+
+msgctxt "#31042"
+msgid "Trending films"
+msgstr ""
+
+msgctxt "#31043"
+msgid "Trending shows"
+msgstr ""
+
+msgctxt "#31044"
+msgid "Pick this when adding a widget in your skin"
+msgstr ""
+
+msgctxt "#31045"
+msgid "Lists to add as home screen rows in skins that support add-on widgets"
+msgstr ""
+
+msgctxt "#31050"
+msgid "Next: {}"
+msgstr ""
+
+msgctxt "#31051"
+msgid "Show the next episode to watch on show tiles"
+msgstr ""
+
+msgctxt "#31052"
+msgid "Show IMDb, Rotten Tomatoes and Metacritic scores at the top of the plot"
+msgstr ""
+
+msgctxt "#31053"
+msgid "When you carry on after a pause, go back"
+msgstr ""
+
+msgctxt "#31054"
+msgid "...only after pauses of at least"
+msgstr ""
+
+msgctxt "#31055"
+msgid "Ask 'Are you still watching?' after this many episodes with no remote presses"
+msgstr ""
+
+msgctxt "#31060"
+msgid "Source health check"
+msgstr ""
+
+msgctxt "#31061"
+msgid "No searches recorded yet. Play a few things, then come back."
+msgstr ""
+
+msgctxt "#31062"
+msgid "How each source has done over its last 20 searches:"
+msgstr ""
+
+msgctxt "#31063"
+msgid "not finding anything"
+msgstr ""
+
+msgctxt "#31064"
+msgid "slow"
+msgstr ""
+
+msgctxt "#31065"
+msgid "fine"
+msgstr ""
+
+msgctxt "#31066"
+msgid "{} sources found nothing in their last 5 searches: {}. Switch them off?"
+msgstr ""
+
+msgctxt "#31067"
+msgid "Switched off {} sources. Turn them back on in Manage providers."
+msgstr ""
+
+msgctxt "#31068"
+msgid "CocoScrapers found nothing recently. Open CocoScrapers settings and switch off its scrapers that aren't working, or check for a CocoScrapers update."
+msgstr ""
+
+msgctxt "#31069"
+msgid "Which sources are slow or have stopped finding anything"
+msgstr ""
+
+msgctxt "#31070"
+msgid "Off"
+msgstr ""
+
+msgctxt "#31071"
+msgid "5 seconds"
+msgstr ""
+
+msgctxt "#31072"
+msgid "10 seconds"
+msgstr ""
+
+msgctxt "#31073"
+msgid "15 seconds"
+msgstr ""
+
+msgctxt "#31074"
+msgid "30 seconds"
+msgstr ""
+
+msgctxt "#31075"
+msgid "Any pause"
+msgstr ""
+
+msgctxt "#31076"
+msgid "1 minute"
+msgstr ""
+
+msgctxt "#31077"
+msgid "5 minutes"
+msgstr ""
+
+msgctxt "#31078"
+msgid "10 minutes"
+msgstr ""
+
+msgctxt "#31079"
+msgid "Never"
+msgstr ""
+
+msgctxt "#31080"
+msgid "2"
+msgstr ""
+
+msgctxt "#31081"
+msgid "3"
+msgstr ""
+
+msgctxt "#31082"
+msgid "4"
+msgstr ""
+
+msgctxt "#31083"
+msgid "5"
+msgstr ""

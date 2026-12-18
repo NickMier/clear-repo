@@ -16,6 +16,23 @@ class Menus:
                 menu_item=g.create_icon_dict("next", g.ICONS_PATH),
                 is_folder=False,
             )
+            from resources.lib.modules import clear_more
+
+            g.add_directory_item(
+                g.get_language_string(31025),
+                action='clearWatchTogether',
+                description=g.get_language_string(31026),
+                menu_item=g.create_icon_dict("list_liked", g.ICONS_PATH),
+                is_folder=False,
+            )
+            if clear_more.together_active():
+                g.add_directory_item(
+                    g.get_language_string(31027),
+                    action='clearStopTogether',
+                    description=g.get_language_string(31028),
+                    menu_item=g.create_icon_dict("list_liked", g.ICONS_PATH),
+                    is_folder=False,
+                )
             if playing.get("mediatype") == g.MEDIA_EPISODE:
                 g.add_directory_item(
                     g.get_language_string(30974 if clear_features.stop_after_requested() else 30982),
@@ -30,6 +47,13 @@ class Menus:
                 action='clearContinue',
                 description=g.get_language_string(30939),
                 menu_item=g.create_icon_dict("movies_progress", g.ICONS_PATH),
+            )
+        if clear_features._setting_on("clear.showCalendar"):
+            g.add_directory_item(
+                g.get_language_string(31030),
+                action='clearCalendar',
+                description=g.get_language_string(31037),
+                menu_item=g.create_icon_dict("shows_calendar", g.ICONS_PATH),
             )
         if clear_features._setting_on("clear.christmasRow") and clear_features.christmas_season():
             g.add_directory_item(
@@ -136,6 +160,19 @@ class Menus:
 
     @staticmethod
     def tools_menu():
+        g.add_directory_item(
+            g.get_language_string(31060),
+            action='clearProviderHealth',
+            description=g.get_language_string(31069),
+            menu_item=g.create_icon_dict("providers", g.ICONS_PATH),
+            is_folder=False,
+        )
+        g.add_directory_item(
+            g.get_language_string(31040),
+            action='clearWidgets',
+            description=g.get_language_string(31045),
+            menu_item=g.create_icon_dict("list_trending", g.ICONS_PATH),
+        )
         g.add_directory_item(
             g.get_language_string(30942),
             action='importFromSeren',

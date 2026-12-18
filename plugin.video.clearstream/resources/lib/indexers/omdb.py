@@ -207,15 +207,67 @@ class OmdbApi(ApiBase):
     def get(self, **params):
         params["tomatoes"] = "True"
         params["plot"] = "full"
-        params["r"] = "xml"
+        params.setdefault("r", "xml")
         params["apikey"] = self.api_key
         timeout = params.pop("timeout", 10)
         return self.session.get(self.ApiUrl, params=params, timeout=timeout)
+
+    # OMDb's XML answer has no Rotten Tomatoes score any more; the JSON one
+    # does (in "Ratings"). ClearStream asks for JSON and reshapes it into the
+    # XML layout the rest of this file reads; XML stays as the fallback.
+    _JSON_LOWER = {
+        "Title", "Year", "Rated", "Released", "Runtime", "Genre", "Director", "Writer", "Actors",
+        "Plot", "Language", "Country", "Awards", "Poster", "Metascore", "Type",
+    }
+
+    @classmethod
+    def json_to_xml_shape(cls, data):
+        if not isinstance(data, dict) or str(data.get("Response", "True")).lower() == "false":
+            return None
+        item = {}
+        for key, value in data.items():
+            if key in ("Ratings", "Response") or isinstance(value, (list, dict)):
+                continue
+            name = key[0].lower() + key[1:] if key in cls._JSON_LOWER else key
+            item[f"@{name}"] = value
+        for rating in data.get("Ratings") or []:
+            source = (rating.get("Source") or "").lower()
+            value = str(rating.get("Value") or "")
+            if source == "rotten tomatoes" and value.endswith("%"):
+                if cls._is_value_none(item.get("@tomatoMeter")):
+                    item["@tomatoMeter"] = value.rstrip("%")
+            elif source == "metacritic" and "/" in value:
+                if cls._is_value_none(item.get("@metascore")):
+                    item["@metascore"] = value.split("/")[0]
+        return item if item.get("@title") else None
+
+    def _get_json_format(self, **params):
+        """('ok', item), ('none', None) when OMDb has no such title, or
+        ('fail', None) when the JSON answer couldn't be used."""
+        try:
+            response = self.get(r="json", **params)
+            if response is None:
+                return "none", None  # OMDb refused (bad key, daily limit): don't ask twice
+            if not response.content:
+                return "fail", None
+            data = response.json()
+            if isinstance(data, dict) and str(data.get("Response", "")).lower() == "false":
+                return "none", None
+            shaped = self.json_to_xml_shape(data)
+            return ("ok", shaped) if shaped else ("fail", None)
+        except (ValueError, AttributeError, TypeError):
+            return "fail", None
 
     @wrap_omdb_object
     def get_json(self, **params):
         from resources.lib.third_party import xml_to_dict
         from xml.parsers.expat import ExpatError  # pylint: disable=no-name-in-module
+
+        status, shaped = self._get_json_format(**dict(params))
+        if status == "ok":
+            return self._handle_response(shaped)
+        if status == "none":
+            return None
 
         response = self.get(**params)
         if response is None:

@@ -515,6 +515,8 @@ def set_now_playing(item_information):
                     "action_args": item_information.get("action_args"),
                     "mediatype": item_information.get("info", {}).get("mediatype"),
                     "title": item_information.get("info", {}).get("title", ""),
+                    "season": item_information.get("info", {}).get("season"),
+                    "episode": item_information.get("info", {}).get("episode"),
                 }
             ),
         )

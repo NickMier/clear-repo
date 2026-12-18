@@ -60,6 +60,7 @@ class Sources:
         self.direct_providers = []
         self.cloud_scrapers = []
         self.running_providers = []
+        self.clear_stats = {}
         self.language = 'en'
         self.sources_information = {
             "directSources": [],
@@ -309,6 +310,15 @@ class Sources:
     def _finalise_results(self):
         monkey_requests.allow_provider_requests = False
         self._send_provider_stop_event()
+        if self.clear_stats or self.sources_information['statistics']['remainingProviders']:
+            try:
+                from resources.lib.modules import clear_more
+
+                clear_more.record_scrape(
+                    dict(self.clear_stats), list(self.sources_information['statistics']['remainingProviders'])
+                )
+            except Exception as e:
+                g.log(f"Provider stats not saved: {e}", "warning")
 
         uncached = [
             i
@@ -461,6 +471,9 @@ class Sources:
                     del window
 
     def _init_providers(self):
+        from resources.lib.modules import clear_scrapers
+
+        built_in = clear_scrapers.built_in_providers()
         sys.path.append(g.ADDON_USERDATA_PATH)
         try:
             if g.ADDON_USERDATA_PATH not in sys.path:
@@ -468,12 +481,16 @@ class Sources:
                 providers = importlib.import_module("providers")
             else:
                 providers = reload_module(importlib.import_module("providers"))
-        except ValueError:
-            g.notification(g.ADDON_NAME, g.get_language_string(30443))
-            g.log('No providers installed', 'warning')
-            return
+            providers_dict = providers.get_relevant(self.language)
+        except (ValueError, ImportError, AttributeError):
+            providers_dict = {'torrent': [], 'hosters': [], 'adaptive': [], 'direct': []}
+            if not built_in['torrent'] and not built_in['direct']:
+                g.notification(g.ADDON_NAME, g.get_language_string(30443))
+                g.log('No providers installed', 'warning')
+                return
 
-        providers_dict = providers.get_relevant(self.language)
+        providers_dict['torrent'] = list(providers_dict['torrent']) + built_in['torrent']
+        providers_dict['direct'] = list(providers_dict['direct']) + built_in['direct']
 
         torrent_providers = providers_dict['torrent']
         hoster_providers = providers_dict['hosters']
@@ -528,6 +545,7 @@ class Sources:
 
     def _get_provider_sources(self, info, provider, provider_type, process_function):
         provider_name = provider[1].upper()
+        started, found = time.time(), None
         try:
             self.sources_information['statistics']['remainingProviders'].append(provider_name)
             provider_module = importlib.import_module(f'{provider[0]}.{provider[1]}')
@@ -562,6 +580,7 @@ class Sources:
                         info['info']['title'], str(info['info']['year']), simple_info=simple_info, info=info
                     )
 
+            found = len(results or [])
             if results is None:
                 self.sources_information['statistics']['remainingProviders'].remove(provider_name)
                 return
@@ -595,6 +614,7 @@ class Sources:
 
             return
         finally:
+            self.clear_stats[provider_name] = (time.time() - started, found)
             self.sources_information['statistics']['remainingProviders'].remove(provider_name)
 
     def _process_torrent_source(self, source, provider_name, provider_module, info):

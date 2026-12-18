@@ -45,6 +45,46 @@ def dispatch(params):
 
         clear_import.run()
 
+    elif action == "clearWatchTogether":
+        from resources.lib.modules import clear_more
+
+        clear_more.watch_together()
+
+    elif action == "clearStopTogether":
+        from resources.lib.modules import clear_more
+
+        clear_more.stop_watching_together()
+
+    elif action == "clearCalendar":
+        from resources.lib.modules import clear_more
+
+        clear_more.calendar_menu()
+
+    elif action == "clearCalendarEpisodes":
+        from resources.lib.modules import clear_more
+
+        clear_more.calendar_episodes()
+
+    elif action == "clearCalendarFilms":
+        from resources.lib.modules import clear_more
+
+        clear_more.calendar_films()
+
+    elif action == "clearWidgets":
+        from resources.lib.modules import clear_more
+
+        clear_more.widgets_menu()
+
+    elif action == "clearProviderHealth":
+        from resources.lib.modules import clear_more
+
+        clear_more.provider_health()
+
+    elif action == "clearEasynewsCheck":
+        from resources.lib.modules import clear_more
+
+        clear_more.easynews_check()
+
     elif action == "clearChristmas":
         from resources.lib.modules import clear_features
 

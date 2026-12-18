@@ -28,6 +28,9 @@ class ListBuilder:
         self.list_rating = int(_rs) if str(_rs).isdigit() else 2
         _et = g.get_setting("clear.showEndTime")
         self.show_end_time = str(_et).lower() != "false"
+        self.show_next_episode = str(g.get_setting("clear.showNextEpisode")).lower() != "false"
+        self.scores_in_plot = str(g.get_setting("clear.infoScores")).lower() != "false"
+        self.next_episodes = {}
 
     def season_list_builder(self, show_id, **params):
         """
@@ -203,6 +206,16 @@ class ListBuilder:
         return air_date < datetime.datetime.utcnow()
 
     def _post_process_list(self, item_list, prepend_date=False, mixed_list=False):
+        if self.show_next_episode:
+            show_ids = [
+                i.get("trakt_id") or i.get("info", {}).get("trakt_id")
+                for i in item_list
+                if i and i.get("info", {}).get("mediatype") == "tvshow"
+            ]
+            if show_ids:
+                from resources.lib.modules import clear_more
+
+                self.next_episodes = clear_more.next_episodes(show_ids)
         return [self._post_process(item, prepend_date, mixed_list) for item in item_list]
 
     def _post_process(self, item, prepend_date=False, mixed_list=False):
@@ -235,8 +248,19 @@ class ListBuilder:
                     f"%a %d %b @ {g.KODI_TIME_NO_SECONDS_FORMAT}"
                 )
                 name = f"[{release_day}] {name}"
+        if self.next_episodes and item["info"].get("mediatype") == "tvshow":
+            show_id = item.get("trakt_id") or item["info"].get("trakt_id")
+            code = self.next_episodes.get(int(show_id)) if str(show_id).isdigit() else None
+            if code:
+                name = f"{name}  [COLOR FF7FD4FF]{g.get_language_string(31050).format(code)}[/COLOR]"
+
         if self.list_rating and item["info"].get("mediatype") in ("movie", "tvshow"):
             name = self._append_rating(name, item["info"])
+
+        if self.scores_in_plot and item["info"].get("mediatype") in ("movie", "tvshow"):
+            from resources.lib.modules import clear_more
+
+            clear_more.add_scores_to_plot(item["info"])
 
         if self.show_end_time and item["info"].get("mediatype") in ("movie", "episode"):
             name = self._append_end_time(name, item)

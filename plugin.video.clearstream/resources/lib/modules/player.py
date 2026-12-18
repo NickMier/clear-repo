@@ -39,9 +39,15 @@ class SerenPlayer(xbmc.Player):
         self.ignoreSecondsAtStart = g.get_int_setting("trakt.ignoreSecondsAtStart")
         self.min_time_before_scrape = 600
         self.playCountMinimumPercent = g.get_int_setting("trakt.playCountMinimumPercent")
-        self.dialogs_enabled = g.get_bool_setting("smartplay.playingnextdialog") or g.get_bool_setting(
-            "smartplay.stillwatching"
+        from resources.lib.modules import clear_more
+
+        self.dialogs_enabled = (
+            g.get_bool_setting("smartplay.playingnextdialog")
+            or g.get_bool_setting("smartplay.stillwatching")
+            or clear_more.passout_on()
         )
+        self.clear_paused_at = 0
+        self.together = clear_more.TogetherSync()
         self.pre_scrape_enabled = g.get_bool_setting("smartPlay.preScrape")
         self.playing_next_time = g.get_int_setting("playingnext.time")
         self.trakt_enabled = bool(g.get_setting("trakt.auth", ""))
@@ -229,6 +235,7 @@ class SerenPlayer(xbmc.Player):
         """
         seekOffset /= 1000
         self._trakt_start_watching(offset=seekOffset, re_scrobble=True)
+        self.together.seeked(self)
 
     def onPlayBackSeekChapter(self, chapter):
         """
@@ -246,6 +253,9 @@ class SerenPlayer(xbmc.Player):
         :return: None
         :rtype: None
         """
+        from resources.lib.modules import clear_more
+
+        clear_more.on_resumed(self)
         self._trakt_start_watching(re_scrobble=True)
 
     def onPlayBackEnded(self):
@@ -266,6 +276,11 @@ class SerenPlayer(xbmc.Player):
         :rtype: None
         """
         self.playback_stopped = bool(self.playback_started)
+        from resources.lib.modules import clear_more
+
+        clear_more.reset_episode_starts()
+        if clear_more.together_active():
+            clear_more.together_stopped_by_user()
         g.PLAYLIST.clear()
         g.close_busy_dialog()
         g.close_all_dialogs()
@@ -277,6 +292,9 @@ class SerenPlayer(xbmc.Player):
         :return: None
         :rtype: None
         """
+        from resources.lib.modules import clear_more
+
+        clear_more.on_paused(self)
         self._handle_bookmark()
         self._trakt_stop_watching()
 
@@ -305,6 +323,11 @@ class SerenPlayer(xbmc.Player):
 
         g.close_busy_dialog()
         g.close_all_dialogs()
+
+        if self.mediatype == "episode":
+            from resources.lib.modules import clear_more
+
+            clear_more.note_episode_start()
 
         if self.smart_playlists and self.mediatype == "episode":
             if g.PLAYLIST.size() == 1 and not self.smart_module.is_season_final():
@@ -544,6 +567,8 @@ class SerenPlayer(xbmc.Player):
                 self._handle_bookmark()
                 self._trakt_stop_watching()
 
+            self.together.tick(self)
+
             if self.dialogs_enabled and not self.dialogs_triggered and time_left <= self.playing_next_time and not stop_after:
                 xbmc.executebuiltin('RunPlugin("plugin://plugin.video.clearstream/?action=runPlayerDialogs")')
                 self.dialogs_triggered = True
@@ -611,7 +636,13 @@ class PlayerDialogs(xbmc.Player):
             g.log("Kodi did not return a playing file, killing playback dialogs", "error")
             return
         if g.PLAYLIST.size() > 0 and g.PLAYLIST.getposition() != (g.PLAYLIST.size() - 1):
-            if g.get_bool_setting("smartplay.stillwatching") and self._still_watching_calc():
+            from resources.lib.modules import clear_more
+
+            if clear_more.passout_on():
+                still_watching = clear_more.passout_due()
+            else:
+                still_watching = g.get_bool_setting("smartplay.stillwatching") and self._still_watching_calc()
+            if still_watching:
                 target = self._show_still_watching
             elif g.get_bool_setting("smartplay.playingnextdialog"):
                 target = self._show_playing_next

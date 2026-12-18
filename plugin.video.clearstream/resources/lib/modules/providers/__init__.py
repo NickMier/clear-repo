@@ -125,6 +125,10 @@ class CustomProviders(ProviderCache):
     def get_icon(self, provider_imports):
         if not provider_imports or len(provider_imports) != 3:
             return None
+        if provider_imports[2] == "clear":
+            from resources.lib.modules.clear_scrapers import icon
+
+            return icon(provider_imports[1])
 
         # provider_imports = ("providers.PACKAGE_NAME.LANGUAGE.PROVIDER_TYPE",
         #                     "PROVIDER_NAME",
