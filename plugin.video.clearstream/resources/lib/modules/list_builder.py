@@ -26,6 +26,8 @@ class ListBuilder:
         # 2 IMDb (or TMDb/Trakt when there's no IMDb score)
         _rs = g.get_setting("clear.listRatingMode")
         self.list_rating = int(_rs) if str(_rs).isdigit() else 2
+        _et = g.get_setting("clear.showEndTime")
+        self.show_end_time = str(_et).lower() != "false"
 
     def season_list_builder(self, show_id, **params):
         """
@@ -236,10 +238,28 @@ class ListBuilder:
         if self.list_rating and item["info"].get("mediatype") in ("movie", "tvshow"):
             name = self._append_rating(name, item["info"])
 
+        if self.show_end_time and item["info"].get("mediatype") in ("movie", "episode"):
+            name = self._append_end_time(name, item)
+
         item.update({"name": name})
         item["info"]["title"] = name
 
         return item
+
+    @staticmethod
+    def _append_end_time(name, item):
+        """'ends 22:41': when it would finish if you started it now
+        (or carried on, for something part-watched)."""
+        try:
+            duration = int(float(item["info"].get("duration") or 0))
+            resume = int(float(item.get("resume_time") or 0))
+        except (TypeError, ValueError):
+            return name
+        remaining = duration - resume if 0 < resume < duration else duration
+        if remaining <= 0:
+            return name
+        ends = datetime.datetime.now() + datetime.timedelta(seconds=remaining)
+        return f"{name}  [COLOR FF8F9BB3]{g.get_language_string(30969).format(ends.strftime(g.KODI_TIME_NO_SECONDS_FORMAT))}[/COLOR]"
 
     def _append_rating(self, name, info):
         """'Dune  IMDb 8.5' in lists, so the score shows without opening the

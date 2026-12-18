@@ -45,6 +45,22 @@ def dispatch(params):
 
         clear_import.run()
 
+    elif action == "clearChristmas":
+        from resources.lib.modules import clear_features
+
+        clear_features.christmas_menu()
+
+    elif action == "clearSendToTv":
+        from resources.lib.modules import clear_features
+
+        clear_features.send_to_another_tv()
+
+    elif action == "clearStopAfter":
+        from resources.lib.modules import clear_features
+
+        clear_features.stop_after_this_episode()
+        g.container_refresh()
+
     elif action == "clearContinue":
         from resources.lib.modules import clear_features
 

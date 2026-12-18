@@ -3909,3 +3909,87 @@ msgstr ""
 msgctxt "#30968"
 msgid "IMDb scores need a free OMDb API key (Settings > Metadata & Artwork > OMDb API Key). Without one, choose the TMDb/Trakt option to still see a rating."
 msgstr ""
+
+msgctxt "#30969"
+msgid "ends {}"
+msgstr ""
+
+msgctxt "#30970"
+msgid "Couldn't load the Christmas films right now - try again in a moment"
+msgstr ""
+
+msgctxt "#30971"
+msgid "Send to another TV"
+msgstr ""
+
+msgctxt "#30972"
+msgid "Carry on watching this on another TV in the house, from the same point"
+msgstr ""
+
+msgctxt "#30973"
+msgid "Will stop after this episode"
+msgstr ""
+
+msgctxt "#30974"
+msgid "Stopping after this episode"
+msgstr ""
+
+msgctxt "#30975"
+msgid "Start watching something in ClearStream first, then send it to another TV."
+msgstr ""
+
+msgctxt "#30976"
+msgid "No other TVs found yet. On each TV: give it a name (Settings > Services > General > Device name), turn on Settings > Services > Control > Allow remote control via HTTP, and make sure ClearStream's sync folder is set. TVs appear here within about 30 minutes."
+msgstr ""
+
+msgctxt "#30977"
+msgid "remote control off"
+msgstr ""
+
+msgctxt "#30978"
+msgid "Carry on watching on..."
+msgstr ""
+
+msgctxt "#30979"
+msgid "That TV asked for a password. Set the same web server username and password on every TV, then enter it in ClearStream settings > ClearStream extras."
+msgstr ""
+
+msgctxt "#30980"
+msgid "Couldn't reach {}. Check it's switched on and 'Allow remote control via HTTP' is turned on."
+msgstr ""
+
+msgctxt "#30981"
+msgid "Now playing on {}"
+msgstr ""
+
+msgctxt "#30982"
+msgid "Stop after this episode"
+msgstr ""
+
+msgctxt "#30983"
+msgid "Finish this episode, then stop instead of playing the next one"
+msgstr ""
+
+msgctxt "#30984"
+msgid "Christmas films"
+msgstr ""
+
+msgctxt "#30985"
+msgid "Festive favourites and new Christmas releases"
+msgstr ""
+
+msgctxt "#30986"
+msgid "Show when films and episodes would finish (ends 22:41)"
+msgstr ""
+
+msgctxt "#30987"
+msgid "Show the Christmas films row in December"
+msgstr ""
+
+msgctxt "#30988"
+msgid "Kodi web server username (for Send to another TV)"
+msgstr ""
+
+msgctxt "#30989"
+msgid "Kodi web server password (for Send to another TV)"
+msgstr ""

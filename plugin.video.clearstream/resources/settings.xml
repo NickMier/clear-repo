@@ -403,6 +403,37 @@
 					</constraints>
 					<control type="spinner" format="string"/>
 				</setting>
+				<setting id="clear.showEndTime" type="boolean" label="30986" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="clear.christmasRow" type="boolean" label="30987" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="clear.remoteUser" type="string" label="30988" help="">
+					<level>0</level>
+					<default>kodi</default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>30988</heading>
+					</control>
+				</setting>
+				<setting id="clear.remotePass" type="string" label="30989" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>30989</heading>
+						<hidden>true</hidden>
+					</control>
+				</setting>
 				<setting id="clear.newEpisodeAlerts" type="boolean" label="30923" help="">
 					<level>0</level>
 					<default>true</default>

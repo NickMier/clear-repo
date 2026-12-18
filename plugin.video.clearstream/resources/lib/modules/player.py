@@ -95,6 +95,9 @@ class SerenPlayer(xbmc.Player):
         self.smart_module = smartPlay.SmartPlay(item_information)
         self.mediatype = self.item_information["info"]["mediatype"]
         self.trakt_id = self.item_information["info"]["trakt_id"]
+        from resources.lib.modules import clear_features
+
+        clear_features.set_now_playing(self.item_information)
 
         if self.item_information.get("resume", "false") == "true":
             self._try_get_bookmark()
@@ -310,6 +313,9 @@ class SerenPlayer(xbmc.Player):
                 self.smart_module.append_next_season()
 
     def _end_playback(self):
+        from resources.lib.modules import clear_features
+
+        clear_features.clear_now_playing()
         self._handle_bookmark()
         self._trakt_stop_watching()
         self._trakt_mark_playing_item_watched()
@@ -528,14 +534,17 @@ class SerenPlayer(xbmc.Player):
 
             time_left = int(self.total_time) - int(self.current_time)
 
-            if self.min_time_before_scrape > time_left and not self.pre_scrape_initiated:
+            from resources.lib.modules import clear_features
+
+            stop_after = clear_features.stop_after_requested()
+            if self.min_time_before_scrape > time_left and not self.pre_scrape_initiated and not stop_after:
                 self._handle_pre_scrape()
 
             if self.watched_percentage >= self.playCountMinimumPercent and self.scrobble_started and not self.scrobbled:
                 self._handle_bookmark()
                 self._trakt_stop_watching()
 
-            if self.dialogs_enabled and not self.dialogs_triggered and time_left <= self.playing_next_time:
+            if self.dialogs_enabled and not self.dialogs_triggered and time_left <= self.playing_next_time and not stop_after:
                 xbmc.executebuiltin('RunPlugin("plugin://plugin.video.clearstream/?action=runPlayerDialogs")')
                 self.dialogs_triggered = True
 

@@ -430,3 +430,256 @@ def backfill_imdb_ratings(per_day=20, days_back=75):
         g.log(f"ClearStream: re-checked IMDb scores for {len(missing)} recent film(s)")
     except Exception as e:
         g.log(f"ClearStream IMDb re-check failed: {e}", "warning")
+
+
+# ----------------------------------------------------------- Christmas row --
+def christmas_season():
+    today = datetime.date.today()
+    return today.month == 12 or (today.month == 1 and today.day <= 6)
+
+
+def _christmas_trakt_ids(limit=40):
+    """Popular Christmas films (TMDb 'christmas' keyword), as Trakt IDs.
+    Worked out once a day and cached."""
+    cache = _read("clear_christmas.json", {})
+    today = datetime.date.today().isoformat()
+    if cache.get("day") == today and cache.get("ids"):
+        return cache["ids"]
+    from concurrent.futures import ThreadPoolExecutor
+
+    from resources.lib.indexers.tmdb import TMDBAPI
+    from resources.lib.indexers.trakt import TraktAPI
+
+    tmdb = TMDBAPI()
+    kw = tmdb.get("search/keyword", query="christmas")
+    kw_ids = [str(k["id"]) for k in ((kw.json() if kw is not None else {}) or {}).get("results", []) if k.get("name", "").lower() == "christmas"]
+    if not kw_ids:
+        return cache.get("ids", [])
+    tmdb_ids = []
+    for page in (1, 2):
+        r = tmdb.get(
+            "discover/movie",
+            with_keywords="|".join(kw_ids),
+            sort_by="popularity.desc",
+            include_adult="false",
+            page=page,
+            **{"vote_count.gte": 50},
+        )
+        tmdb_ids += [m["id"] for m in ((r.json() if r is not None else {}) or {}).get("results", [])]
+    tmdb_ids = tmdb_ids[:limit]
+    trakt = TraktAPI()
+
+    def _to_trakt(tid):
+        try:
+            res = trakt.get(f"search/tmdb/{tid}", type="movie")
+            data = res.json() if res is not None else []
+            return data[0]["movie"]["ids"]["trakt"] if data else None
+        except Exception:
+            return None
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        ids = [i for i in pool.map(_to_trakt, tmdb_ids) if i]
+    if ids:
+        _write("clear_christmas.json", {"day": today, "ids": ids})
+    return ids or cache.get("ids", [])
+
+
+def christmas_menu():
+    from concurrent.futures import ThreadPoolExecutor
+
+    from resources.lib.database.trakt_sync import movies
+    from resources.lib.modules.list_builder import ListBuilder
+
+    ids = _christmas_trakt_ids()
+    db = movies.TraktSyncDatabase()
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        objs = [o for o in pool.map(lambda i: _safe(db._get_single_movie_meta, i), ids) if o]
+    if not objs:
+        g.notification(g.ADDON_NAME, g.get_language_string(30970), time=4000)
+        g.cancel_directory()
+        return
+    ListBuilder().movie_menu_builder(objs, no_paging=True, hide_watched=False, hide_unaired=True)
+
+
+# ------------------------------------------------- what's playing right now --
+NOW_PLAYING = "clearstream.nowplaying"
+STOP_AFTER = "clearstream.stopafter"
+
+
+def set_now_playing(item_information):
+    try:
+        xbmcgui.Window(10000).setProperty(
+            NOW_PLAYING,
+            json.dumps(
+                {
+                    "action_args": item_information.get("action_args"),
+                    "mediatype": item_information.get("info", {}).get("mediatype"),
+                    "title": item_information.get("info", {}).get("title", ""),
+                }
+            ),
+        )
+    except Exception as e:
+        g.log(f"ClearStream: now-playing note failed: {e}", "warning")
+
+
+def clear_now_playing():
+    win = xbmcgui.Window(10000)
+    win.clearProperty(NOW_PLAYING)
+    win.clearProperty(STOP_AFTER)
+
+
+def now_playing():
+    """What ClearStream is playing (None when nothing of ours is playing)."""
+    raw = xbmcgui.Window(10000).getProperty(NOW_PLAYING)
+    if not raw or not xbmc.Player().isPlayingVideo():
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
+# ---------------------------------------------------- stop after this episode --
+def stop_after_requested():
+    return bool(xbmcgui.Window(10000).getProperty(STOP_AFTER))
+
+
+def stop_after_this_episode():
+    """Finish the current episode, then stop: removes the queued next
+    episodes and suppresses the 'Playing next' countdown."""
+    if not now_playing():
+        return
+    xbmcgui.Window(10000).setProperty(STOP_AFTER, "1")
+    try:
+        pos = json.loads(
+            xbmc.executeJSONRPC(json.dumps({"jsonrpc": "2.0", "method": "Player.GetProperties", "id": 1,
+                                            "params": {"playerid": 1, "properties": ["position"]}}))
+        ).get("result", {}).get("position", -1)
+        size = json.loads(
+            xbmc.executeJSONRPC(json.dumps({"jsonrpc": "2.0", "method": "Playlist.GetProperties", "id": 1,
+                                            "params": {"playlistid": 1, "properties": ["size"]}}))
+        ).get("result", {}).get("size", 0)
+        for p in range(size - 1, pos, -1):
+            xbmc.executeJSONRPC(json.dumps({"jsonrpc": "2.0", "method": "Playlist.Remove", "id": 1,
+                                            "params": {"playlistid": 1, "position": p}}))
+    except Exception as e:
+        g.log(f"ClearStream: stop-after playlist trim failed: {e}", "warning")
+    g.notification(g.ADDON_NAME, g.get_language_string(30973), time=3000)
+
+
+# ---------------------------------------------------------- send to another TV --
+def _devices_dir():
+    from resources.lib.modules import clear_sync
+
+    folder = clear_sync._folder()
+    if not folder:
+        return ""
+    return clear_sync._join(folder, "clearstream", "devices") + ("/" if "://" in folder else os.sep)
+
+
+def _jsonrpc_local(method, **params):
+    try:
+        return json.loads(xbmc.executeJSONRPC(json.dumps({"jsonrpc": "2.0", "method": method, "params": params, "id": 1}))).get("result")
+    except Exception:
+        return None
+
+
+def register_device():
+    """Tell the other TVs how to reach this one (via the sync folder).
+    Every 30 minutes; only the address, port and name, never a password."""
+    from resources.lib.modules import clear_sync
+
+    d = _devices_dir()
+    if not d:
+        return
+    state = _read("clear_device_reg.json", {})
+    if time.time() - state.get("at", 0) < 1800:
+        return
+    web = bool((_jsonrpc_local("Settings.GetSettingValue", setting="services.webserver") or {}).get("value"))
+    port = (_jsonrpc_local("Settings.GetSettingValue", setting="services.webserverport") or {}).get("value") or 8080
+    me = clear_sync.device()
+    info = {
+        "id": me["id"],
+        "name": me["name"],
+        "ip": xbmc.getInfoLabel("Network.IPAddress"),
+        "port": port,
+        "web": web,
+        "updated": time.time(),
+    }
+    try:
+        if not xbmcvfs.exists(d):
+            xbmcvfs.mkdirs(d.rstrip("/\\"))
+        clear_sync._remote_write_text(d + me["id"] + ".json", json.dumps(info))
+        _write("clear_device_reg.json", {"at": time.time()})
+    except Exception as e:
+        g.log(f"ClearStream: device registration failed: {e}", "warning")
+
+
+def _other_devices():
+    from resources.lib.modules import clear_sync
+
+    d = _devices_dir()
+    if not d or not xbmcvfs.exists(d):
+        return []
+    me = clear_sync.device()["id"]
+    out = []
+    _dirs, files = xbmcvfs.listdir(d)
+    for f in files:
+        if not f.endswith(".json") or f[:-5] == me:
+            continue
+        try:
+            info = json.loads(clear_sync._remote_read_text(d + f) or "{}")
+        except ValueError:
+            continue
+        if info.get("ip") and time.time() - info.get("updated", 0) < 14 * 86400:
+            out.append(info)
+    return sorted(out, key=lambda x: x.get("name", "").lower())
+
+
+def send_to_another_tv():
+    """Carry on watching on another TV from the same point, then stop here."""
+    from urllib.parse import quote
+
+    dialog = xbmcgui.Dialog()
+    playing = now_playing()
+    if not playing or not playing.get("action_args"):
+        dialog.ok(g.ADDON_NAME, g.get_language_string(30975))
+        return
+    devices = _other_devices()
+    if not devices:
+        dialog.ok(g.ADDON_NAME, g.get_language_string(30976))
+        return
+    names = [d.get("name") + ("" if d.get("web") else "  [COLOR gray](" + g.get_language_string(30977) + ")[/COLOR]") for d in devices]
+    choice = dialog.select(g.get_language_string(30978), names)
+    if choice < 0:
+        return
+    target = devices[choice]
+    position = int(xbmc.Player().getTime())
+    url = (
+        "plugin://plugin.video.clearstream/?action=getSources"
+        f"&action_args={quote(json.dumps(playing['action_args']))}"
+        f"&resume={position}&forceresumeon=true"
+    )
+    import requests
+
+    user = g.get_setting("clear.remoteUser") or "kodi"
+    pwd = g.get_setting("clear.remotePass") or ""
+    try:
+        r = requests.post(
+            f"http://{target['ip']}:{target.get('port', 8080)}/jsonrpc",
+            json={"jsonrpc": "2.0", "method": "Player.Open", "params": {"item": {"file": url}}, "id": 1},
+            auth=(user, pwd),
+            timeout=8,
+        )
+        if r.status_code == 401:
+            dialog.ok(g.ADDON_NAME, g.get_language_string(30979))
+            return
+        r.raise_for_status()
+        if "error" in (r.json() or {}):
+            raise IOError(r.json()["error"].get("message", "refused"))
+    except Exception as e:
+        g.log(f"ClearStream: send to {target.get('name')} failed: {e}", "warning")
+        dialog.ok(g.ADDON_NAME, g.get_language_string(30980).format(target.get("name", "")))
+        return
+    xbmc.Player().stop()
+    g.notification(g.ADDON_NAME, g.get_language_string(30981).format(target.get("name", "")), time=4000)

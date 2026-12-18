@@ -517,3 +517,9 @@ def service_tick(first=False):
         clear_features.backfill_imdb_ratings()
     except Exception as e:
         _log(f"IMDb re-check failed: {e}", "warning")
+    try:
+        from resources.lib.modules import clear_features
+
+        clear_features.register_device()
+    except Exception as e:
+        _log(f"device registration failed: {e}", "warning")

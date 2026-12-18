@@ -7,12 +7,36 @@ class Menus:
     def home():
         from resources.lib.modules import clear_features
 
+        playing = clear_features.now_playing()
+        if playing:
+            g.add_directory_item(
+                g.get_language_string(30971),
+                action='clearSendToTv',
+                description=g.get_language_string(30972),
+                menu_item=g.create_icon_dict("next", g.ICONS_PATH),
+                is_folder=False,
+            )
+            if playing.get("mediatype") == g.MEDIA_EPISODE:
+                g.add_directory_item(
+                    g.get_language_string(30974 if clear_features.stop_after_requested() else 30982),
+                    action='clearStopAfter',
+                    description=g.get_language_string(30983),
+                    menu_item=g.create_icon_dict("shows_progress", g.ICONS_PATH),
+                    is_folder=False,
+                )
         if clear_features._setting_on("clear.showContinue") and clear_features.has_in_progress():
             g.add_directory_item(
                 g.get_language_string(30938),
                 action='clearContinue',
                 description=g.get_language_string(30939),
                 menu_item=g.create_icon_dict("movies_progress", g.ICONS_PATH),
+            )
+        if clear_features._setting_on("clear.christmasRow") and clear_features.christmas_season():
+            g.add_directory_item(
+                g.get_language_string(30984),
+                action='clearChristmas',
+                description=g.get_language_string(30985),
+                menu_item=g.create_icon_dict("movies_popular", g.ICONS_PATH),
             )
         if clear_features._setting_on("clear.familyWatchlist"):
             g.add_directory_item(
