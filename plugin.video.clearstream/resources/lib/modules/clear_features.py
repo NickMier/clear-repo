@@ -380,3 +380,53 @@ def mark_watched(action_args, watched):
         time=3000,
     )
     g.container_refresh()
+
+
+# ------------------------------------------- fill in IMDb scores for new films --
+def backfill_imdb_ratings(per_day=20, days_back=75):
+    """New films have no IMDb score until enough people vote. Once a day,
+    re-ask OMDb for up to `per_day` films released in the last ~2 months
+    that still have none, so scores appear in lists by themselves.
+    Kept small so six devices sharing one free OMDb key stay well within
+    its 1,000 lookups a day."""
+    if not g.get_setting("omdb.apikey") or xbmc.Player().isPlaying():
+        return
+    state = _read("clear_imdb_backfill.json", {})
+    today = datetime.date.today().isoformat()
+    if state.get("day") == today:
+        return
+    _write("clear_imdb_backfill.json", {"day": today})
+    try:
+        from resources.lib.database.trakt_sync import movies
+
+        db = movies.TraktSyncDatabase()
+        now = datetime.datetime.utcnow()
+        rows = db.fetchall(
+            """
+            SELECT trakt_id, imdb_id, info, air_date FROM movies
+            WHERE imdb_id IS NOT NULL AND imdb_id != ''
+              AND air_date IS NOT NULL
+              AND Datetime(air_date) >= Datetime(?)
+              AND Datetime(air_date) <= Datetime(?)
+            ORDER BY air_date DESC
+            """,
+            (
+                (now - datetime.timedelta(days=days_back)).strftime("%Y-%m-%dT%H:%M:%S"),
+                (now + datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S"),
+            ),
+        )
+        missing = []
+        for r in rows:
+            info = r.get("info") if isinstance(r.get("info"), dict) else {}
+            if not (info.get("rating.imdb") or {}).get("rating"):
+                missing.append(r)
+            if len(missing) >= per_day:
+                break
+        if not missing:
+            return
+        for r in missing:  # forget the empty OMDb answer so it's asked again
+            db.execute_sql("DELETE FROM movies_meta WHERE type='omdb' AND id=?", (r["imdb_id"],))
+        db._update_movies([{"trakt_id": r["trakt_id"]} for r in missing])
+        g.log(f"ClearStream: re-checked IMDb scores for {len(missing)} recent film(s)")
+    except Exception as e:
+        g.log(f"ClearStream IMDb re-check failed: {e}", "warning")

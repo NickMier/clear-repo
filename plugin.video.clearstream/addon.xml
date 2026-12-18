@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.clearstream" version="1.2.8" name="ClearStream" provider-name="Nick (based on Seren by Nixgates)">
+<addon id="plugin.video.clearstream" version="1.2.9" name="ClearStream" provider-name="Nick (based on Seren by Nixgates)">
     <requires>
         <import addon="xbmc.addon" version="17.9.910" />
         <import addon="xbmc.python" version="3.0.0" />
@@ -61,6 +61,6 @@
             <clearlogo>resources/images/clearstream-logo.png</clearlogo>
             <poster>resources/images/clearstream-poster.png</poster>
         </assets>
-        <news>ClearStream 1.2.8: IMDb score next to film and show titles in every list (needs an OMDb key; optional TMDb/Trakt fallback). 1.2.7: long-press Mark as watched / unwatched for films, episodes, seasons and shows (no Trakt needed, shared via ClearSync). 1.2.6: activity is sent to the sync folder straight away; search history menus pick up searches from other TVs before showing. 1.2.5: sync subfolder is lower case (clearstream). 1.2.4: Tools > Import from Seren (merges settings, asks about differences, copies provider packages). Optional own Premiumize app ID. 1.2.3: sync files go in a ClearStream folder inside the chosen sync folder (matches ClearIPTV). 1.2.2: lighter menu icons that read well on any skin, Trakt and debrid icons restyled to match. 1.2.1: fixes install (context menu add-on version). 1.2.0: Continue watching (resume on any TV), Family watchlist shared between devices, remembers your source choice per show, instant play for ready 4K/1080p sources, new-episode alerts, provider packages shared via the sync folder.</news>
+        <news>ClearStream 1.2.9: new films show a TMDb/Trakt score until IMDb has one; recent films without an IMDb score are re-checked daily. 1.2.8: IMDb score next to film and show titles in every list (needs an OMDb key; optional TMDb/Trakt fallback). 1.2.7: long-press Mark as watched / unwatched for films, episodes, seasons and shows (no Trakt needed, shared via ClearSync). 1.2.6: activity is sent to the sync folder straight away; search history menus pick up searches from other TVs before showing. 1.2.5: sync subfolder is lower case (clearstream). 1.2.4: Tools > Import from Seren (merges settings, asks about differences, copies provider packages). Optional own Premiumize app ID. 1.2.3: sync files go in a ClearStream folder inside the chosen sync folder (matches ClearIPTV). 1.2.2: lighter menu icons that read well on any skin, Trakt and debrid icons restyled to match. 1.2.1: fixes install (context menu add-on version). 1.2.0: Continue watching (resume on any TV), Family watchlist shared between devices, remembers your source choice per show, instant play for ready 4K/1080p sources, new-episode alerts, provider packages shared via the sync folder.</news>
     </extension>
 </addon>

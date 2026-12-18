@@ -511,3 +511,9 @@ def service_tick(first=False):
         clear_features.check_new_episodes()
     except Exception as e:
         _log(f"new episode check failed: {e}", "warning")
+    try:
+        from resources.lib.modules import clear_features
+
+        clear_features.backfill_imdb_ratings()
+    except Exception as e:
+        _log(f"IMDb re-check failed: {e}", "warning")

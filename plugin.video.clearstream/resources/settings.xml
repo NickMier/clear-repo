@@ -391,9 +391,9 @@
 					<default>true</default>
 					<control type="toggle"/>
 				</setting>
-				<setting id="clear.listRating" type="integer" label="30964" help="30968">
+				<setting id="clear.listRatingMode" type="integer" label="30964" help="30968">
 					<level>0</level>
-					<default>1</default>
+					<default>2</default>
 					<constraints>
 						<options>
 							<option label="30965">0</option>

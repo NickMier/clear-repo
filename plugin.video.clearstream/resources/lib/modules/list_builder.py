@@ -24,8 +24,8 @@ class ListBuilder:
         self.show_original_title = g.get_bool_setting("general.meta.showoriginaltitle", False)
         # Rating after film/show titles in lists: 0 off, 1 IMDb only,
         # 2 IMDb (or TMDb/Trakt when there's no IMDb score)
-        _rs = g.get_setting("clear.listRating")
-        self.list_rating = int(_rs) if str(_rs).isdigit() else 1
+        _rs = g.get_setting("clear.listRatingMode")
+        self.list_rating = int(_rs) if str(_rs).isdigit() else 2
 
     def season_list_builder(self, show_id, **params):
         """
