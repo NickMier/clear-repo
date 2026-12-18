@@ -297,6 +297,11 @@ def _apply(ev):
 
             clear_features.watchlist_apply(ev)
             return True
+        if t in ("rem_add", "rem_del"):
+            from resources.lib.modules import clear_more
+
+            clear_more.reminder_apply(ev)
+            return True
         if t == "search_add":
             SearchHistory().execute_sql("REPLACE INTO search_history Values (?,?)", (ev["type"], ev["value"]))
             return True
@@ -495,6 +500,12 @@ def _apply_providers(zf):
 
 def service_tick(first=False):
     """Run from the background service every couple of minutes."""
+    try:
+        from resources.lib.modules import clear_more
+
+        clear_more.check_reminders()
+    except Exception as e:
+        _log(f"reminder check failed: {e}", "warning")
     try:
         if xbmc.Player().isPlaying() and not first:
             if activity_enabled():

@@ -414,39 +414,64 @@ def stop_watching_together():
 
 # ---------------------------------------------------------------- this week --
 def calendar_menu():
-    g.add_directory_item(
-        g.get_language_string(31031),
-        action="clearCalendarEpisodes",
-        description=g.get_language_string(31032),
-        menu_item=g.create_icon_dict("shows_calendar", g.ICONS_PATH),
-    )
-    g.add_directory_item(
-        g.get_language_string(31033),
-        action="clearCalendarFilms",
-        description=g.get_language_string(31034),
-        menu_item=g.create_icon_dict("movies_calendar", g.ICONS_PATH),
-    )
+    entries = [
+        (31030, {"action": "clearCalendarEpisodes", "start": "-1", "days": "8"}, 31032, "shows_calendar"),
+        (31090, {"action": "clearCalendarEpisodes", "start": "0", "days": "30", "paged": "0"}, 31091, "shows_calendar"),
+        (31033, {"action": "clearCalendarFilms"}, 31034, "movies_calendar"),
+        (31092, {"action": "clearReminders"}, 31093, "shows_progress"),
+    ]
+    for label, params, desc, icon in entries:
+        g.add_directory_item(
+            g.get_language_string(label),
+            description=g.get_language_string(desc),
+            menu_item=g.create_icon_dict(icon, g.ICONS_PATH),
+            **params,
+        )
     g.close_directory(g.CONTENT_MENU)
 
 
-def _week_window():
-    today = datetime.date.today()
-    return today - datetime.timedelta(days=1), today + datetime.timedelta(days=7)
+def _utc(value):
+    """'2026-12-19T21:00:00.000Z' -> naive UTC datetime (or None)."""
+    if not value:
+        return None
+    try:
+        return datetime.datetime.fromisoformat(str(value).replace("Z", "").split("+")[0][:19])
+    except ValueError:
+        return None
 
 
-def calendar_episodes():
-    """Episodes of shows you watch, from yesterday to a week ahead,
-    soonest first, each with its day and time."""
-    from resources.lib.modules.list_builder import ListBuilder
+def _local(utc_dt):
+    try:
+        from resources.lib.common import tools
 
-    start, end = _week_window()
+        return tools.parse_datetime(g.utc_to_local(utc_dt.strftime("%Y-%m-%dT%H:%M:%S")), False)
+    except Exception:
+        return utc_dt
+
+
+def day_heading(day, today):
+    delta = (day - today).days
+    if delta == 0:
+        name = g.get_language_string(31094)
+    elif delta == 1:
+        name = g.get_language_string(31095)
+    elif delta == -1:
+        name = g.get_language_string(31096)
+    else:
+        name = day.strftime("%A")
+    return f"{name}  \u00b7  {day.strftime('%d %b').lstrip('0')}"
+
+
+def _calendar_items(start, end):
+    """Episodes airing between two dates (inclusive), each with 'first_aired'."""
     items = []
     if g.get_setting("trakt.auth"):
         try:
             from resources.lib.indexers.trakt import TraktAPI
 
+            days = min(33, (end - start).days + 1)
             items = TraktAPI().get_json(
-                f"calendars/my/shows/{start.isoformat()}/{(end - start).days}", extended="full", pull_all=True
+                f"calendars/my/shows/{start.isoformat()}/{days}", extended="full", pull_all=True
             ) or []
         except Exception as e:
             g.log(f"ClearStream calendar: Trakt failed, using local list: {e}", "warning")
@@ -467,17 +492,254 @@ def calendar_episodes():
                   AND Date(e.air_date) <= Date(?)
                 ORDER BY e.air_date
                 """,
-                (start.isoformat(), end.isoformat()),
+                ((start - datetime.timedelta(days=1)).isoformat(), (end + datetime.timedelta(days=1)).isoformat()),
             )
-            items = [{"trakt_id": r["trakt_id"], "trakt_show_id": r["trakt_show_id"], "first_aired": r["air_date"]} for r in rows or []]
+            items = [
+                {"trakt_id": r["trakt_id"], "trakt_show_id": r["trakt_show_id"], "first_aired": r["air_date"]}
+                for r in rows or []
+            ]
         except Exception as e:
             g.log(f"ClearStream calendar: local lookup failed: {e}", "warning")
-    items = sorted(items, key=lambda i: i.get("first_aired") or i.get("air_date") or "")
-    if not items:
-        g.notification(g.ADDON_NAME, g.get_language_string(31035), time=4000)
+    return items
+
+
+def _trakt_id_from_url(url):
+    from urllib.parse import parse_qsl
+
+    try:
+        args = dict(parse_qsl(url.split("?", 1)[1])).get("action_args", "")
+        data = json.loads(args)
+        if isinstance(data, str):
+            data = json.loads(data)
+        return int(data.get("trakt_id"))
+    except (ValueError, TypeError, AttributeError, IndexError):
+        return None
+
+
+def group_by_day(items, start, end):
+    """[(day, [(local_time, item), ...]), ...] for days start..end, soonest first."""
+    days = {}
+    for item in items:
+        aired = _utc(item.get("first_aired") or item.get("air_date"))
+        if not aired:
+            continue
+        local = _local(aired)
+        if start <= local.date() <= end:
+            days.setdefault(local.date(), []).append((local, item))
+    return [(d, sorted(days[d], key=lambda x: x[0])) for d in sorted(days)]
+
+
+def calendar_episodes(start_offset=-1, days=8, paged=True):
+    """Episodes of shows you watch under a heading for each day, with
+    'Next week' at the bottom. Upcoming ones can be set to remind you."""
+    import xbmcplugin
+
+    from resources.lib.modules.list_builder import ListBuilder
+
+    today = datetime.date.today()
+    start = today + datetime.timedelta(days=start_offset)
+    end = start + datetime.timedelta(days=days - 1)
+    grouped = group_by_day(_calendar_items(start, end), start, end)
+    wanted = [item for _day, rows in grouped for _t, item in rows]
+
+    built = []
+    if wanted:
+        from resources.lib.database.trakt_sync import shows
+
+        db_items = shows.TraktSyncDatabase().get_mixed_episode_list(wanted, hide_unaired=False, hide_watched=False)
+        if db_items:
+            built = ListBuilder()._common_menu_builder(
+                db_items,
+                g.CONTENT_EPISODE,
+                "getSources",
+                is_folder=False,
+                is_playable=True,
+                mixed_list=True,
+                prepend_date="time",
+                no_paging=True,
+                smart_play=True,
+            ) or []
+    by_id = {}
+    for entry in built:
+        trakt_id = _trakt_id_from_url(entry[0])
+        if trakt_id is not None:
+            by_id[trakt_id] = entry
+
+    reminders = load_reminders()
+    now_utc = datetime.datetime.utcnow()
+    out = []
+    if paged and start_offset > 0:
+        previous = start_offset - 7
+        out.append(_calendar_link(31098, previous if previous > 0 else -1, "shows_calendar"))
+    for day, rows in grouped:
+        entries = []
+        for _local_time, item in rows:
+            entry = by_id.get(int(item.get("trakt_id") or 0))
+            if not entry:
+                continue
+            aired = _utc(item.get("first_aired") or item.get("air_date"))
+            if aired and aired > now_utc:
+                _add_reminder_option(entry[1], int(item["trakt_id"]), str(int(item["trakt_id"])) in reminders)
+            entries.append(entry)
+        if entries:
+            out.append(_heading(day_heading(day, today)))
+            out.extend(entries)
+    if not any(e for e in out if "clearNoop" not in e[0] and "clearCalendarEpisodes" not in e[0]):
+        out.append(_heading(g.get_language_string(31035)))
+    if paged and start_offset + days < 35:
+        out.append(_calendar_link(31097, start_offset + days, "shows_calendar"))
+    xbmcplugin.addDirectoryItems(g.PLUGIN_HANDLE, out, len(out))
+    g.close_directory(g.CONTENT_EPISODE)
+
+
+def _heading(label):
+    return g.add_directory_item(
+        f"[B][COLOR FFB45CFF]{label}[/COLOR][/B]",
+        action="clearNoop",
+        is_folder=False,
+        bulk_add=True,
+        menu_item=g.create_icon_dict("shows_calendar", g.ICONS_PATH),
+    )
+
+
+def _calendar_link(label, start_offset, icon):
+    return g.add_directory_item(
+        g.get_language_string(label),
+        action="clearCalendarEpisodes",
+        start=str(start_offset),
+        days="7" if start_offset >= 0 else "8",
+        bulk_add=True,
+        menu_item=g.create_icon_dict(icon, g.ICONS_PATH),
+    )
+
+
+# ---------------------------------------------------------------- reminders --
+REMINDERS = "clear_reminders.json"
+
+
+def load_reminders():
+    return _read(REMINDERS, {})
+
+
+def reminder_apply(event):
+    """rem_add / rem_del, from this TV or another one."""
+    rem = load_reminders()
+    key = str(event["id"])
+    cur = rem.get(key)
+    if event["t"] == "rem_add":
+        if not cur or cur.get("at", 0) <= event.get("at", 0):
+            rem[key] = {k: event.get(k) for k in ("title", "code", "air", "at")}
+    elif cur and cur.get("at", 0) <= event.get("at", 0):
+        rem.pop(key, None)
+    _write(REMINDERS, rem)
+
+
+def _add_reminder_option(listitem, trakt_id, is_set):
+    label = g.get_language_string(31101 if is_set else 31100)
+    url = f"plugin://plugin.video.clearstream/?action=clearRemind&id={trakt_id}"
+    listitem.addContextMenuItems([(label, f"RunPlugin({url})")])
+    if is_set:
+        listitem.setLabel(f"{listitem.getLabel()}  [COLOR FFFFC857]{g.get_language_string(31102)}[/COLOR]")
+
+
+def toggle_reminder(trakt_id):
+    from resources.lib.database.trakt_sync import shows
+    from resources.lib.modules import clear_sync
+
+    key = str(trakt_id)
+    rem = load_reminders()
+    ev = {"id": int(trakt_id), "at": time.time()}
+    if key in rem:
+        ev["t"] = "rem_del"
+        reminder_apply(ev)
+        clear_sync.record("rem_del", **{k: v for k, v in ev.items() if k != "t"})
+        g.notification(g.ADDON_NAME, g.get_language_string(31103), time=3000)
+    else:
+        row = shows.TraktSyncDatabase().fetchone(
+            """
+            SELECT e.season, e.number, e.air_date, s.info AS show_info
+            FROM episodes AS e INNER JOIN shows AS s ON s.trakt_id = e.trakt_show_id
+            WHERE e.trakt_id = ?
+            """,
+            (int(trakt_id),),
+        )
+        if not row or not row.get("air_date"):
+            g.notification(g.ADDON_NAME, g.get_language_string(31104), time=3000)
+            return
+        info = row.get("show_info") or {}
+        ev.update(
+            t="rem_add",
+            title=(info.get("tvshowtitle") or info.get("title") or "") if isinstance(info, dict) else "",
+            code=f"S{int(row['season']):02d}E{int(row['number']):02d}",
+            air=str(row["air_date"]),
+        )
+        reminder_apply(ev)
+        clear_sync.record("rem_add", **{k: v for k, v in ev.items() if k != "t"})
+        g.notification(g.ADDON_NAME, g.get_language_string(31105).format(ev["title"], ev["code"]), time=3000)
+    g.container_refresh()
+
+
+def due_reminders(rem, now_utc):
+    return [(k, v) for k, v in rem.items() if (_utc(v.get("air")) or now_utc) <= now_utc]
+
+
+def check_reminders():
+    """Run by the background service. When a reminded episode is out: a
+    'Watch it now?' question on a TV someone's using (nothing playing),
+    otherwise a quiet notice. Each TV tells its own viewers."""
+    rem = load_reminders()
+    if not rem:
+        return
+    now_utc = datetime.datetime.utcnow()
+    due = due_reminders(rem, now_utc)
+    if not due:
+        return
+    fired = _read("clear_reminders_fired.json", {})
+    for key, r in due:
+        if key in fired:
+            continue
+        fired[key] = time.time()
+        text = g.get_language_string(31106).format(r.get("title", ""), r.get("code", ""))
+        player_busy = xbmc.Player().isPlaying()
+        if not player_busy and xbmc.getGlobalIdleTime() < 1800:
+            if xbmcgui.Dialog().yesno(
+                g.ADDON_NAME, text + "[CR]" + g.get_language_string(31107), autoclose=60000
+            ):
+                args = json.dumps({"trakt_id": int(key), "mediatype": "episode"})
+                from urllib.parse import quote
+
+                xbmc.executebuiltin(
+                    f"PlayMedia(plugin://plugin.video.clearstream/?action=getSources&action_args={quote(args)})"
+                )
+        else:
+            g.notification(g.ADDON_NAME, text, time=10000)
+    # forget fired reminders after a day, so the lists stay small
+    for key in [k for k, at in fired.items() if time.time() - at > 86400]:
+        fired.pop(key, None)
+        rem.pop(key, None)
+    _write("clear_reminders_fired.json", fired)
+    _write(REMINDERS, rem)
+
+
+def reminders_menu():
+    rem = load_reminders()
+    rows = sorted(rem.items(), key=lambda kv: kv[1].get("air") or "")
+    if not rows:
+        g.notification(g.ADDON_NAME, g.get_language_string(31108), time=4000)
         g.cancel_directory()
         return
-    ListBuilder().mixed_episode_builder(items, prepend_date=True, no_paging=True, hide_unaired=False, hide_watched=False)
+    for key, r in rows:
+        aired = _utc(r.get("air"))
+        when = _local(aired).strftime(f"%a %d %b {g.KODI_TIME_NO_SECONDS_FORMAT}") if aired else ""
+        g.add_directory_item(
+            f"{r.get('title', '')} {r.get('code', '')}  [COLOR FF8F9BB3]{when}[/COLOR]",
+            action="clearRemind",
+            id=key,
+            is_folder=False,
+            description=g.get_language_string(31109),
+            menu_item=g.create_icon_dict("shows_calendar", g.ICONS_PATH),
+        )
+    g.close_directory(g.CONTENT_MENU)
 
 
 def _digital_trakt_ids(limit=40):

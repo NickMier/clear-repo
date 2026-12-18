@@ -245,7 +245,9 @@ class ListBuilder:
         if item["info"]["mediatype"] != "list" and prepend_date:
             if release_date := g.utc_to_local(item.get("air_date", item["info"].get("aired", None))):
                 release_day = tools.parse_datetime(release_date, date_only=False).strftime(
-                    f"%a %d %b @ {g.KODI_TIME_NO_SECONDS_FORMAT}"
+                    g.KODI_TIME_NO_SECONDS_FORMAT
+                    if prepend_date == "time"
+                    else f"%a %d %b @ {g.KODI_TIME_NO_SECONDS_FORMAT}"
                 )
                 name = f"[{release_day}] {name}"
         if self.next_episodes and item["info"].get("mediatype") == "tvshow":

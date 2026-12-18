@@ -4257,3 +4257,79 @@ msgstr ""
 msgctxt "#31083"
 msgid "5"
 msgstr ""
+
+msgctxt "#31090"
+msgid "Next 30 days"
+msgstr ""
+
+msgctxt "#31091"
+msgid "Everything coming up from your shows over the next month"
+msgstr ""
+
+msgctxt "#31092"
+msgid "My reminders"
+msgstr ""
+
+msgctxt "#31093"
+msgid "Episodes you've asked to be told about"
+msgstr ""
+
+msgctxt "#31094"
+msgid "Today"
+msgstr ""
+
+msgctxt "#31095"
+msgid "Tomorrow"
+msgstr ""
+
+msgctxt "#31096"
+msgid "Yesterday"
+msgstr ""
+
+msgctxt "#31097"
+msgid "Next week ›"
+msgstr ""
+
+msgctxt "#31098"
+msgid "‹ Previous week"
+msgstr ""
+
+msgctxt "#31100"
+msgid "Remind me when it's out"
+msgstr ""
+
+msgctxt "#31101"
+msgid "Cancel reminder"
+msgstr ""
+
+msgctxt "#31102"
+msgid "• Reminder set"
+msgstr ""
+
+msgctxt "#31103"
+msgid "Reminder cancelled"
+msgstr ""
+
+msgctxt "#31104"
+msgid "Couldn't find when this episode airs."
+msgstr ""
+
+msgctxt "#31105"
+msgid "You'll be reminded when {} {} is out"
+msgstr ""
+
+msgctxt "#31106"
+msgid "{} {} is out now"
+msgstr ""
+
+msgctxt "#31107"
+msgid "Watch it now?"
+msgstr ""
+
+msgctxt "#31108"
+msgid "No reminders set. Long-press an upcoming episode in This week to add one."
+msgstr ""
+
+msgctxt "#31109"
+msgid "Select to cancel this reminder"
+msgstr ""

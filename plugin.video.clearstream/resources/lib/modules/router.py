@@ -63,7 +63,25 @@ def dispatch(params):
     elif action == "clearCalendarEpisodes":
         from resources.lib.modules import clear_more
 
-        clear_more.calendar_episodes()
+        try:
+            start, days = int(params.get("start", -1)), int(params.get("days", 8))
+        except ValueError:
+            start, days = -1, 8
+        clear_more.calendar_episodes(start, max(1, min(days, 33)), params.get("paged", "1") != "0")
+
+    elif action == "clearReminders":
+        from resources.lib.modules import clear_more
+
+        clear_more.reminders_menu()
+
+    elif action == "clearRemind":
+        from resources.lib.modules import clear_more
+
+        if params.get("id", "").isdigit():
+            clear_more.toggle_reminder(int(params["id"]))
+
+    elif action == "clearNoop":
+        pass
 
     elif action == "clearCalendarFilms":
         from resources.lib.modules import clear_more
