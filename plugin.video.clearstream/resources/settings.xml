@@ -391,6 +391,18 @@
 					<default>true</default>
 					<control type="toggle"/>
 				</setting>
+				<setting id="clear.listRating" type="integer" label="30964" help="30968">
+					<level>0</level>
+					<default>1</default>
+					<constraints>
+						<options>
+							<option label="30965">0</option>
+							<option label="30966">1</option>
+							<option label="30967">2</option>
+						</options>
+					</constraints>
+					<control type="spinner" format="string"/>
+				</setting>
 				<setting id="clear.newEpisodeAlerts" type="boolean" label="30923" help="">
 					<level>0</level>
 					<default>true</default>

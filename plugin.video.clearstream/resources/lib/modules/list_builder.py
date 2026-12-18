@@ -22,6 +22,10 @@ class ListBuilder:
         self.hide_unaired = g.get_bool_setting("general.hideUnAired")
         self.list_title_appends = g.get_int_setting("general.appendListTitles")
         self.show_original_title = g.get_bool_setting("general.meta.showoriginaltitle", False)
+        # Rating after film/show titles in lists: 0 off, 1 IMDb only,
+        # 2 IMDb (or TMDb/Trakt when there's no IMDb score)
+        _rs = g.get_setting("clear.listRating")
+        self.list_rating = int(_rs) if str(_rs).isdigit() else 1
 
     def season_list_builder(self, show_id, **params):
         """
@@ -229,10 +233,33 @@ class ListBuilder:
                     f"%a %d %b @ {g.KODI_TIME_NO_SECONDS_FORMAT}"
                 )
                 name = f"[{release_day}] {name}"
+        if self.list_rating and item["info"].get("mediatype") in ("movie", "tvshow"):
+            name = self._append_rating(name, item["info"])
+
         item.update({"name": name})
         item["info"]["title"] = name
 
         return item
+
+    def _append_rating(self, name, info):
+        """'Dune  IMDb 8.5' in lists, so the score shows without opening the
+        film. IMDb scores come from OMDb (needs an OMDb API key)."""
+        imdb = info.get("rating.imdb") or {}
+        try:
+            score = float(imdb.get("rating") or 0)
+        except (TypeError, ValueError):
+            score = 0
+        if score > 0:
+            return f"{name}  [COLOR FFF5C518][B]IMDb[/B] {score:.1f}[/COLOR]"
+        if self.list_rating == 2:
+            for key in ("rating.tmdb", "rating.trakt"):
+                try:
+                    alt = float((info.get(key) or {}).get("rating") or 0)
+                except (TypeError, ValueError):
+                    alt = 0
+                if alt > 0:
+                    return f"{name}  [COLOR FFB0B0B0]\u2605 {alt:.1f}[/COLOR]"
+        return name
 
     @staticmethod
     def _handle_episode_title_appending(name, item, title_append_style):

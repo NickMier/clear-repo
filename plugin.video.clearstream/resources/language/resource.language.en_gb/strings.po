@@ -3889,3 +3889,23 @@ msgstr ""
 msgctxt "#30963"
 msgid "Season {}"
 msgstr ""
+
+msgctxt "#30964"
+msgid "Show rating next to film and show titles in lists"
+msgstr ""
+
+msgctxt "#30965"
+msgid "Off"
+msgstr ""
+
+msgctxt "#30966"
+msgid "IMDb"
+msgstr ""
+
+msgctxt "#30967"
+msgid "IMDb, or TMDb/Trakt when there's no IMDb score"
+msgstr ""
+
+msgctxt "#30968"
+msgid "IMDb scores need a free OMDb API key (Settings > Metadata & Artwork > OMDb API Key). Without one, choose the TMDb/Trakt option to still see a rating."
+msgstr ""
