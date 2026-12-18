@@ -290,11 +290,26 @@
 			</control>
 		</control>
 
+		<!-- ClearStream: simple message instead of source counts -->
+		<control type="label">
+			<animation effect="fade" end="0" time="350">WindowClose</animation>
+			<top>712</top>
+			<centerleft>50%</centerleft>
+			<width>100%</width>
+			<font>font12</font>
+			<align>center</align>
+			<aligny>center</aligny>
+			<textcolor>FFDDDDDD</textcolor>
+			<label>$ADDON[plugin.video.clearstream 31110]</label>
+			<visible>String.IsEqual(Window().Property(clear.masked),true) + String.IsEqual(Window().Property(process_started),true)</visible>
+		</control>
+
 		<!-- Information -->
 		<control type="group">
 			<centertop>10</centertop>
 			<top>712</top>
 			<width>1920</width>
+			<visible>!String.IsEqual(Window().Property(clear.masked),true)</visible>
 
 			<control type="grouplist">
 				<animation effect="slide" end="2000,0" time="350">WindowClose</animation>

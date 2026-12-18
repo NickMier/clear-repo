@@ -89,14 +89,14 @@
 				<control type="image">
 					<aspectratio>keep</aspectratio>
 					<texture>$INFO[Window().Property(seren.logo)]</texture>
-					<visible>String.IsEmpty(Window().Property(source.icon))</visible>
+					<visible>String.IsEmpty(Window().Property(source.icon)) | String.IsEqual(Window().Property(clear.masked),true)</visible>
 				</control>
 
 				<!-- Provider Icon -->
 				<control type="image">
 					<aspectratio>keep</aspectratio>
 					<texture>$INFO[Window().Property(source.icon)]</texture>
-					<visible>!String.IsEmpty(Window().Property(source.icon))</visible>
+					<visible>!String.IsEmpty(Window().Property(source.icon)) + !String.IsEqual(Window().Property(clear.masked),true)</visible>
 				</control>
 			</control>
 
@@ -111,10 +111,38 @@
 				<align>left</align>
 				<aligny>center</aligny>
 				<label>[B][UPPERCASE]$INFO[Window().Property(release_title)][/UPPERCASE][/B]</label>
+				<visible>!String.IsEqual(Window().Property(clear.masked),true)</visible>
+			</control>
+
+			<!-- ClearStream: friendly title instead of the file name -->
+			<control type="label">
+				<top>40</top>
+				<left>210</left>
+				<width>1070</width>
+				<height>20</height>
+				<font>font12</font>
+				<textcolor>FFFFFFFF</textcolor>
+				<align>left</align>
+				<aligny>center</aligny>
+				<label>[B]$INFO[Window().Property(clear.masked_title)][/B]</label>
+				<visible>String.IsEqual(Window().Property(clear.masked),true)</visible>
+			</control>
+			<control type="label">
+				<top>100</top>
+				<left>210</left>
+				<width>1070</width>
+				<height>20</height>
+				<font>font12</font>
+				<textcolor>FFDDDDDD</textcolor>
+				<align>left</align>
+				<aligny>center</aligny>
+				<label>$INFO[Window().Property(clear.masked_text)]</label>
+				<visible>String.IsEqual(Window().Property(clear.masked),true)</visible>
 			</control>
 
 			<!-- Provider Information -->
 			<control type="group">
+				<visible>!String.IsEqual(Window().Property(clear.masked),true)</visible>
 				<width>800</width>
 				<height>70</height>
 				<left>210</left>
@@ -146,6 +174,7 @@
 				<right>20</right>
 				<top>100</top>
 				<height>140</height>
+				<visible>!String.IsEqual(Window().Property(clear.masked),true)</visible>
 
 				<!-- Size -->
 				<control type="label">

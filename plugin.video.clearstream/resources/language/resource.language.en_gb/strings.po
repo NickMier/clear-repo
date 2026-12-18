@@ -4333,3 +4333,15 @@ msgstr ""
 msgctxt "#31109"
 msgid "Select to cancel this reminder"
 msgstr ""
+
+msgctxt "#31110"
+msgid "Finding the best picture for you..."
+msgstr ""
+
+msgctxt "#31111"
+msgid "Getting it ready..."
+msgstr ""
+
+msgctxt "#31112"
+msgid "Hide file names and source details while things start (like Netflix)"
+msgstr ""

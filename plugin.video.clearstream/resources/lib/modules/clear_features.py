@@ -115,7 +115,9 @@ def instant_play_source(sources, item_information):
 def instant_play_countdown(source, seconds=5):
     """Short cancellable countdown. True = go ahead and play."""
     dialog = xbmcgui.DialogProgress()
-    title = source.get("release_title", "")
+    from resources.lib.modules import clear_more
+
+    title = "" if clear_more.sources_masked() else source.get("release_title", "")
     dialog.create(g.ADDON_NAME, "")
     try:
         steps = seconds * 4
@@ -123,7 +125,8 @@ def instant_play_countdown(source, seconds=5):
             left = seconds - i // 4
             dialog.update(
                 int(i * 100 / steps),
-                g.get_language_string(30930).format(_quality(source), left) + f"\n[COLOR gray]{title}[/COLOR]",
+                g.get_language_string(30930).format(_quality(source), left)
+                + (f"\n[COLOR gray]{title}[/COLOR]" if title else ""),
             )
             if dialog.iscanceled() or g.wait_for_abort(0.25):
                 return False

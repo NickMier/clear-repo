@@ -434,6 +434,11 @@
 						<hidden>true</hidden>
 					</control>
 				</setting>
+				<setting id="clear.hideSourceDetails" type="boolean" label="31112" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
 				<setting id="clear.showNextEpisode" type="boolean" label="31051" help="">
 					<level>0</level>
 					<default>true</default>

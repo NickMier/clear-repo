@@ -32,6 +32,12 @@ class BaseWindow(xbmcgui.WindowXMLDialog):
         self.setProperty('settings.color', g.get_user_text_color())
         self.setProperty('test.pattern', f"{g.IMAGES_PATH}test_pattern.png")
         self.setProperty('skin.dir', SkinManager().confirm_skin_path(xml_file)[1])
+        from resources.lib.modules import clear_more
+
+        if clear_more.sources_masked():
+            self.setProperty('clear.masked', 'true')
+            self.setProperty('clear.masked_title', clear_more.friendly_title(item_information))
+            self.setProperty('clear.masked_text', g.get_language_string(31111))
 
         if item_information is None:
             return

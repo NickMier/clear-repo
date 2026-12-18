@@ -31,6 +31,24 @@ def _int_setting(key, default):
         return default
 
 
+# --------------------------------------------------- hide the source details --
+def sources_masked():
+    """Netflix-style: hide file names, sizes and where the stream came from
+    while it starts. The source list (Choose source / Settings) still shows
+    everything for anyone who goes looking."""
+    return str(g.get_setting("clear.hideSourceDetails")).lower() != "false"
+
+
+def friendly_title(item_information):
+    info = (item_information or {}).get("info", {})
+    if info.get("mediatype") == "episode" and info.get("tvshowtitle"):
+        try:
+            return f"{info['tvshowtitle']}  \u00b7  S{int(info['season']):02d}E{int(info['episode']):02d}"
+        except (KeyError, TypeError, ValueError):
+            return info["tvshowtitle"]
+    return info.get("title", "")
+
+
 # ------------------------------------------------------ next episode label --
 def next_episodes(show_ids):
     """{trakt_show_id: 'S02E05'} for shows you've started, from the local
