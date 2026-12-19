@@ -4501,3 +4501,11 @@ msgstr ""
 msgctxt "#31152"
 msgid "Checking each TV..."
 msgstr ""
+
+msgctxt "#31153"
+msgid "waiting for its address"
+msgstr ""
+
+msgctxt "#31154"
+msgid "This TV hasn't sent its address yet. It will within a few minutes of being switched on with ClearStream updated - or set the IP address here."
+msgstr ""

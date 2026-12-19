@@ -21,6 +21,50 @@ STORE = "clear_tvs.json"
 FIELDS = ("name", "ip", "port", "user", "pass", "hidden", "manual")
 
 
+# ------------------------------------------------------------ addresses --
+def valid_ip(value):
+    import ipaddress
+
+    try:
+        ip = ipaddress.ip_address(str(value).strip())
+    except ValueError:
+        return False
+    return not (ip.is_loopback or ip.is_unspecified or ip.is_link_local)
+
+
+def local_ip():
+    """This TV's address on the home network. Kodi's own Network.IPAddress
+    answers "Busy" while the box is starting up, so ask the network first:
+    the address used to reach the NAS (or the internet) is the right one."""
+    import re
+    import socket
+
+    from resources.lib.modules import clear_sync
+
+    host = None
+    found = re.match(r"^[a-z]+://(?:[^@/]*@)?([^/:]+)", clear_sync._folder() or "", re.I)
+    if found:
+        host = found.group(1)
+    for target in [t for t in (host, "8.8.8.8") if t]:
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                s.connect((target, 80))  # no packet is sent for UDP connect
+                ip = s.getsockname()[0]
+            finally:
+                s.close()
+            if valid_ip(ip):
+                return ip
+        except (OSError, socket.gaierror):
+            continue
+    for _ in range(10):
+        ip = xbmc.getInfoLabel("Network.IPAddress")
+        if valid_ip(ip):
+            return ip
+        xbmc.sleep(300)
+    return None
+
+
 # ---------------------------------------------------------------- storage --
 def load_overrides():
     return _read(STORE, {})
@@ -76,7 +120,7 @@ def _auto_devices():
             info = json.loads(clear_sync._remote_read_text(d + f) or "{}")
         except ValueError:
             continue
-        if info.get("id") and info.get("ip"):
+        if info.get("id"):
             out.append(info)
     return out
 
@@ -105,6 +149,7 @@ def merge(auto, overrides, my_id, include_hidden=False):
     tvs = {k: t for k, t in tvs.items() if t["source"] == "manual" or t.get("ip") not in manual_ips}
     out = [t for t in tvs.values() if include_hidden or not t.get("hidden")]
     for t in out:
+        t["ip_ok"] = valid_ip(t.get("ip"))
         try:
             t["port"] = int(t.get("port") or 8080)
         except (TypeError, ValueError):
@@ -123,6 +168,8 @@ def find(tv_id, include_hidden=True):
 
 
 def describe(tv):
+    if not tv.get("ip_ok", valid_ip(tv.get("ip"))):
+        return f"{tv.get('name') or '?'}  [COLOR FFFFC857]{g.get_language_string(31153)}[/COLOR]"
     return f"{tv.get('name') or '?'}  [COLOR FF8F9BB3]{tv.get('ip')}:{tv.get('port')}[/COLOR]"
 
 
@@ -154,6 +201,8 @@ def rpc(tv, method, timeout=2.0, **params):
 
 def test(tv):
     """(ok, message)"""
+    if not valid_ip(tv.get("ip")):
+        return False, g.get_language_string(31154)
     try:
         if rpc(tv, "JSONRPC.Ping", timeout=4) != "pong":
             return False, g.get_language_string(31127)
@@ -185,7 +234,7 @@ def manage_menu():
     web = bool((_jsonrpc_local("Settings.GetSettingValue", setting="services.webserver") or {}).get("value"))
     state = "" if web else "  [COLOR FFFF6B6B]" + g.get_language_string(30977) + "[/COLOR]"
     g.add_directory_item(
-        g.get_language_string(31113).format(f"{me['name']}  [COLOR FF8F9BB3]{xbmc.getInfoLabel('Network.IPAddress')}:{port}[/COLOR]{state}"),
+        g.get_language_string(31113).format(f"{me['name']}  [COLOR FF8F9BB3]{local_ip() or '?'}:{port}[/COLOR]{state}"),
         action="clearNoop",
         is_folder=False,
         description=g.get_language_string(31114),

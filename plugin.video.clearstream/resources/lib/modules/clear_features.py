@@ -597,16 +597,22 @@ def register_device():
     d = _devices_dir()
     if not d:
         return
+    from resources.lib.modules import clear_tvs
+
     state = _read("clear_device_reg.json", {})
-    if time.time() - state.get("at", 0) < 1800:
-        return
     web = bool((_jsonrpc_local("Settings.GetSettingValue", setting="services.webserver") or {}).get("value"))
     port = (_jsonrpc_local("Settings.GetSettingValue", setting="services.webserverport") or {}).get("value") or 8080
     me = clear_sync.device()
+    ip = clear_tvs.local_ip()
+    if not ip:
+        return  # try again next time rather than telling the others a wrong address
+    same = state.get("sent") == [me["name"], ip, port, web]
+    if same and time.time() - state.get("at", 0) < 1800:
+        return
     info = {
         "id": me["id"],
         "name": me["name"],
-        "ip": xbmc.getInfoLabel("Network.IPAddress"),
+        "ip": ip,
         "port": port,
         "web": web,
         "updated": time.time(),
@@ -615,7 +621,7 @@ def register_device():
         if not xbmcvfs.exists(d):
             xbmcvfs.mkdirs(d.rstrip("/\\"))
         clear_sync._remote_write_text(d + me["id"] + ".json", json.dumps(info))
-        _write("clear_device_reg.json", {"at": time.time()})
+        _write("clear_device_reg.json", {"at": time.time(), "sent": [me["name"], ip, port, web]})
     except Exception as e:
         g.log(f"ClearStream: device registration failed: {e}", "warning")
 
@@ -624,7 +630,7 @@ def _other_devices():
     """Other TVs: announced ones plus any added or changed in Manage TVs."""
     from resources.lib.modules import clear_tvs
 
-    return clear_tvs.all_tvs()
+    return [t for t in clear_tvs.all_tvs() if t.get("ip_ok")]
 
 
 def send_to_another_tv():
