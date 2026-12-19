@@ -44,6 +44,44 @@ _SETUP_SKIP = {
     "trakt.user_id",
 }
 
+# Picture quality: kept per TV when "Keep this TV's own picture quality" is on
+_QUALITY_SETTINGS = {
+    "general.maxResolution",
+    "general.minResolution",
+    "general.enablesizelimit",
+    "general.sizelimit.movie",
+    "general.sizelimit.episode",
+    "general.filters",
+    "general.hdrsort.1",
+    "general.hdrsort.2",
+}
+
+
+def _own_quality():
+    return str(g.get_setting("clearsync.ownQuality")).lower() == "true"
+
+
+def _skip_setting(sid, own_quality=None):
+    if not sid or sid in _SETUP_SKIP or sid.startswith(_SETUP_SKIP_PREFIXES):
+        return True
+    if own_quality is None:
+        own_quality = _own_quality()
+    return own_quality and sid in _QUALITY_SETTINGS
+
+
+def _settings_for_publish(path, own_quality):
+    """settings.xml as shared. A TV keeping its own picture quality leaves
+    those settings out, so the other TVs keep whatever they have."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    if not own_quality:
+        return raw
+    root = ET.fromstring(raw)
+    for el in list(root):
+        if el.tag == "setting" and el.get("id") in _QUALITY_SETTINGS:
+            root.remove(el)
+    return ET.tostring(root, encoding="utf-8")
+
 
 # ----------------------------------------------------------------- helpers --
 def _log(msg, level="info"):
@@ -369,7 +407,7 @@ def publish_setup():
     tmp = _local("clearstream-setup-out.zip")
     try:
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
-            zf.write(os.path.join(profile, "settings.xml"), "settings.xml")
+            zf.writestr("settings.xml", _settings_for_publish(os.path.join(profile, "settings.xml"), _own_quality()))
             if _share_providers():
                 for rel in _provider_files(profile):
                     zf.write(os.path.join(profile, rel), rel.replace(os.sep, "/"))
@@ -421,9 +459,10 @@ def pull_setup(auto=False):
             if _share_providers():
                 _apply_providers(zf)
         changed = 0
+        own_quality = _own_quality()
         for el in root.iter("setting"):
             sid = el.get("id")
-            if not sid or sid in _SETUP_SKIP or sid.startswith(_SETUP_SKIP_PREFIXES):
+            if _skip_setting(sid, own_quality):
                 continue
             val = (el.text or "").strip()
             if g.get_setting(sid) != val:

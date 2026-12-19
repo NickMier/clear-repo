@@ -352,6 +352,11 @@
 					<default>false</default>
 					<control type="toggle"/>
 				</setting>
+				<setting id="clearsync.ownQuality" type="boolean" label="31160" help="31161">
+					<level>0</level>
+					<default>false</default>
+					<control type="toggle"/>
+				</setting>
 			</group>
 			<group id="2" label="30907">
 				<setting id="clearsync.shareActivity" type="boolean" label="30902" help="">

@@ -4509,3 +4509,11 @@ msgstr ""
 msgctxt "#31154"
 msgid "This TV hasn't sent its address yet. It will within a few minutes of being switched on with ClearStream updated - or set the IP address here."
 msgstr ""
+
+msgctxt "#31160"
+msgid "Keep this TV's own picture quality (4K / 1080p, size limits, HDR and other filters)"
+msgstr ""
+
+msgctxt "#31161"
+msgid "Turn on for a TV that needs different picture settings from the others. The shared setup then leaves its quality alone, and when this TV sends its setup, its quality isn't passed on."
+msgstr ""
