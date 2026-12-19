@@ -80,6 +80,26 @@ def dispatch(params):
         if params.get("id", "").isdigit():
             clear_more.toggle_reminder(int(params["id"]))
 
+    elif action == "clearTvs":
+        from resources.lib.modules import clear_tvs
+
+        clear_tvs.manage_menu()
+
+    elif action == "clearTvAdd":
+        from resources.lib.modules import clear_tvs
+
+        clear_tvs.add_tv()
+
+    elif action == "clearTvEdit":
+        from resources.lib.modules import clear_tvs
+
+        clear_tvs.edit_tv(params.get("id", ""))
+
+    elif action == "clearTvTestAll":
+        from resources.lib.modules import clear_tvs
+
+        clear_tvs.test_all()
+
     elif action == "clearNoop":
         pass
 

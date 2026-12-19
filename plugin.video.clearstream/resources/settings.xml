@@ -413,6 +413,14 @@
 					<default>true</default>
 					<control type="toggle"/>
 				</setting>
+				<setting id="clear.tvs" type="action" label="31138" help="">
+					<level>0</level>
+					<data>ActivateWindow(Videos,plugin://plugin.video.clearstream/?action=clearTvs,return)</data>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="button" format="action"/>
+				</setting>
 				<setting id="clear.remoteUser" type="string" label="30988" help="">
 					<level>0</level>
 					<default>kodi</default>

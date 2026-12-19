@@ -204,22 +204,9 @@ def together_active():
 
 
 def _rpc(device, method, timeout=2.0, **params):
-    import requests
+    from resources.lib.modules import clear_tvs
 
-    user = g.get_setting("clear.remoteUser") or "kodi"
-    pwd = g.get_setting("clear.remotePass") or ""
-    r = requests.post(
-        f"http://{device['ip']}:{device.get('port', 8080)}/jsonrpc",
-        json={"jsonrpc": "2.0", "method": method, "params": params, "id": 1},
-        auth=(user, pwd),
-        timeout=timeout,
-    )
-    if r.status_code == 401:
-        raise PermissionError("login")
-    data = r.json() or {}
-    if "error" in data:
-        raise IOError(data["error"].get("message", "refused"))
-    return data.get("result")
+    return clear_tvs.rpc(device, method, timeout=timeout, **params)
 
 
 def _time_obj(seconds):
@@ -270,7 +257,9 @@ def watch_together():
     if not devices:
         dialog.ok(g.ADDON_NAME, g.get_language_string(30976))
         return
-    choice = dialog.select(g.get_language_string(31020), [d.get("name", "?") for d in devices])
+    from resources.lib.modules import clear_tvs
+
+    choice = dialog.select(g.get_language_string(31020), [clear_tvs.describe(d) for d in devices])
     if choice < 0:
         return
     guest = devices[choice]
@@ -308,7 +297,7 @@ def watch_together():
         xbmc.sleep(800)
         _rpc(guest, "Player.PlayPause", playerid=pid, play=True)
         _set_local_paused(False)
-        _set_together(_together() + [{"id": guest["id"], "name": guest.get("name", ""), "ip": guest["ip"], "port": guest.get("port", 8080)}])
+        _set_together(_together() + [{k: guest.get(k) for k in ("id", "name", "ip", "port", "user", "pass") if guest.get(k)}])
         g.notification(g.ADDON_NAME, g.get_language_string(31023).format(guest.get("name", "")), time=4000)
     except PermissionError:
         dialog.ok(g.ADDON_NAME, g.get_language_string(30979))

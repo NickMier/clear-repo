@@ -621,24 +621,10 @@ def register_device():
 
 
 def _other_devices():
-    from resources.lib.modules import clear_sync
+    """Other TVs: announced ones plus any added or changed in Manage TVs."""
+    from resources.lib.modules import clear_tvs
 
-    d = _devices_dir()
-    if not d or not xbmcvfs.exists(d):
-        return []
-    me = clear_sync.device()["id"]
-    out = []
-    _dirs, files = xbmcvfs.listdir(d)
-    for f in files:
-        if not f.endswith(".json") or f[:-5] == me:
-            continue
-        try:
-            info = json.loads(clear_sync._remote_read_text(d + f) or "{}")
-        except ValueError:
-            continue
-        if info.get("ip") and time.time() - info.get("updated", 0) < 14 * 86400:
-            out.append(info)
-    return sorted(out, key=lambda x: x.get("name", "").lower())
+    return clear_tvs.all_tvs()
 
 
 def send_to_another_tv():
@@ -654,7 +640,12 @@ def send_to_another_tv():
     if not devices:
         dialog.ok(g.ADDON_NAME, g.get_language_string(30976))
         return
-    names = [d.get("name") + ("" if d.get("web") else "  [COLOR gray](" + g.get_language_string(30977) + ")[/COLOR]") for d in devices]
+    from resources.lib.modules import clear_tvs
+
+    names = [
+        clear_tvs.describe(d) + ("" if d.get("web", True) else "  [COLOR gray](" + g.get_language_string(30977) + ")[/COLOR]")
+        for d in devices
+    ]
     choice = dialog.select(g.get_language_string(30978), names)
     if choice < 0:
         return
@@ -665,23 +656,11 @@ def send_to_another_tv():
         f"&action_args={quote(json.dumps(playing['action_args']))}"
         f"&resume={position}&forceresumeon=true"
     )
-    import requests
-
-    user = g.get_setting("clear.remoteUser") or "kodi"
-    pwd = g.get_setting("clear.remotePass") or ""
     try:
-        r = requests.post(
-            f"http://{target['ip']}:{target.get('port', 8080)}/jsonrpc",
-            json={"jsonrpc": "2.0", "method": "Player.Open", "params": {"item": {"file": url}}, "id": 1},
-            auth=(user, pwd),
-            timeout=8,
-        )
-        if r.status_code == 401:
-            dialog.ok(g.ADDON_NAME, g.get_language_string(30979))
-            return
-        r.raise_for_status()
-        if "error" in (r.json() or {}):
-            raise IOError(r.json()["error"].get("message", "refused"))
+        clear_tvs.rpc(target, "Player.Open", timeout=8, item={"file": url})
+    except PermissionError:
+        dialog.ok(g.ADDON_NAME, g.get_language_string(30979))
+        return
     except Exception as e:
         g.log(f"ClearStream: send to {target.get('name')} failed: {e}", "warning")
         dialog.ok(g.ADDON_NAME, g.get_language_string(30980).format(target.get("name", "")))

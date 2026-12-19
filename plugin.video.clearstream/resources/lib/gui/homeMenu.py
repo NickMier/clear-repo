@@ -168,6 +168,12 @@ class Menus:
             is_folder=False,
         )
         g.add_directory_item(
+            g.get_language_string(31138),
+            action='clearTvs',
+            description=g.get_language_string(31139),
+            menu_item=g.create_icon_dict("list_liked", g.ICONS_PATH),
+        )
+        g.add_directory_item(
             g.get_language_string(31040),
             action='clearWidgets',
             description=g.get_language_string(31045),

@@ -297,6 +297,11 @@ def _apply(ev):
 
             clear_features.watchlist_apply(ev)
             return True
+        if t in ("tv_set", "tv_del"):
+            from resources.lib.modules import clear_tvs
+
+            clear_tvs.tv_apply(ev)
+            return True
         if t in ("rem_add", "rem_del"):
             from resources.lib.modules import clear_more
 

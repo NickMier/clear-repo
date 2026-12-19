@@ -3939,7 +3939,7 @@ msgid "Start watching something in ClearStream first, then send it to another TV
 msgstr ""
 
 msgctxt "#30976"
-msgid "No other TVs found yet. On each TV: give it a name (Settings > Services > General > Device name), turn on Settings > Services > Control > Allow remote control via HTTP, and make sure ClearStream's sync folder is set. TVs appear here within about 30 minutes."
+msgid "No other TVs found yet. On each TV: give it a name (Settings > Services > General > Device name), turn on Settings > Services > Control > Allow remote control via HTTP, and make sure ClearStream's sync folder is set. TVs appear within about 30 minutes - or add them yourself in ClearStream > Tools > TVs in other rooms."
 msgstr ""
 
 msgctxt "#30977"
@@ -3987,11 +3987,11 @@ msgid "Show the Christmas films row in December"
 msgstr ""
 
 msgctxt "#30988"
-msgid "Kodi web server username (for Send to another TV)"
+msgid "Kodi web server username for all TVs (change one room in TVs in other rooms)"
 msgstr ""
 
 msgctxt "#30989"
-msgid "Kodi web server password (for Send to another TV)"
+msgid "Kodi web server password for all TVs (change one room in TVs in other rooms)"
 msgstr ""
 
 msgctxt "#31000"
@@ -4344,4 +4344,160 @@ msgstr ""
 
 msgctxt "#31112"
 msgid "Hide file names and source details while things start (like Netflix)"
+msgstr ""
+
+msgctxt "#31113"
+msgid "This TV: {}"
+msgstr ""
+
+msgctxt "#31114"
+msgid "How the other TVs reach this one. To change the port: Kodi Settings > Services > Control."
+msgstr ""
+
+msgctxt "#31115"
+msgid "Add a TV"
+msgstr ""
+
+msgctxt "#31116"
+msgid "Add a TV by its IP address and web server port"
+msgstr ""
+
+msgctxt "#31117"
+msgid "Test all TVs"
+msgstr ""
+
+msgctxt "#31118"
+msgid "Check ClearStream can reach every TV"
+msgstr ""
+
+msgctxt "#31119"
+msgid "found automatically"
+msgstr ""
+
+msgctxt "#31120"
+msgid "changed by you"
+msgstr ""
+
+msgctxt "#31121"
+msgid "added by you"
+msgstr ""
+
+msgctxt "#31122"
+msgid "hidden"
+msgstr ""
+
+msgctxt "#31123"
+msgid "Test, or change the name, IP address, port or login"
+msgstr ""
+
+msgctxt "#31124"
+msgid "Connected ({}). Send to TV and Watch together will work."
+msgstr ""
+
+msgctxt "#31125"
+msgid "That TV wants a different username or password."
+msgstr ""
+
+msgctxt "#31126"
+msgid "Couldn't reach it. Check the IP address and port, that it's switched on, and that 'Allow remote control via HTTP' is on."
+msgstr ""
+
+msgctxt "#31127"
+msgid "Something answered, but it isn't Kodi. Check the port."
+msgstr ""
+
+msgctxt "#31128"
+msgid "Connected, but ClearStream isn't installed on that TV"
+msgstr ""
+
+msgctxt "#31130"
+msgid "Room name (e.g. Lounge)"
+msgstr ""
+
+msgctxt "#31131"
+msgid "IP address"
+msgstr ""
+
+msgctxt "#31132"
+msgid "Web server port"
+msgstr ""
+
+msgctxt "#31133"
+msgid "Does this TV use a different web server username or password from the others?"
+msgstr ""
+
+msgctxt "#31134"
+msgid "Web server username"
+msgstr ""
+
+msgctxt "#31135"
+msgid "Web server password"
+msgstr ""
+
+msgctxt "#31136"
+msgid "Add it anyway?"
+msgstr ""
+
+msgctxt "#31137"
+msgid "{} added. Every TV will see it."
+msgstr ""
+
+msgctxt "#31138"
+msgid "TVs in other rooms"
+msgstr ""
+
+msgctxt "#31139"
+msgid "Set the IP address, port and login for each Kodi you send to"
+msgstr ""
+
+msgctxt "#31140"
+msgid "Test connection"
+msgstr ""
+
+msgctxt "#31141"
+msgid "Name"
+msgstr ""
+
+msgctxt "#31142"
+msgid "IP address"
+msgstr ""
+
+msgctxt "#31143"
+msgid "Port"
+msgstr ""
+
+msgctxt "#31144"
+msgid "Username and password"
+msgstr ""
+
+msgctxt "#31145"
+msgid "Use the shared username and password"
+msgstr ""
+
+msgctxt "#31146"
+msgid "Go back to the details it found itself"
+msgstr ""
+
+msgctxt "#31147"
+msgid "Remove this TV"
+msgstr ""
+
+msgctxt "#31148"
+msgid "Show this TV again"
+msgstr ""
+
+msgctxt "#31149"
+msgid "Hide this TV"
+msgstr ""
+
+msgctxt "#31150"
+msgid "shared"
+msgstr ""
+
+msgctxt "#31151"
+msgid "Remove {} from every TV's list?"
+msgstr ""
+
+msgctxt "#31152"
+msgid "Checking each TV..."
 msgstr ""
