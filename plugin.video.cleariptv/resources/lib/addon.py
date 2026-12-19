@@ -10715,11 +10715,23 @@ def _sync_read_remote_stamp():
         f.close()
 
 
+def _has_iptv_logins(get):
+    """True if any profile has an Xtream server or M3U playlist set."""
+    for n in range(1, 11):
+        if (get(f"profile_{n}_xtream_url") or "").strip() or (get(f"profile_{n}_m3u") or "").strip():
+            return True
+    return False
+
+
 def sync_publish(auto=False):
     """Send this device's setup to the sync folder."""
     if not addon.getSetting("sync_folder").strip():
         if not auto:
             xbmcgui.Dialog().ok("ClearIPTV", "Choose a sync folder first (Settings > Sync between devices).")
+        return False
+    if auto and not _has_iptv_logins(addon.getSetting):
+        # Never send a setup with no IPTV logins: it would wipe the other TVs'
+        _log("Sync: not sending - this TV has no IPTV logins set up")
         return False
     include_history = False
     profile_path = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
@@ -10768,6 +10780,10 @@ def sync_publish(auto=False):
             pass
 
 
+class _SyncRefused(Exception):
+    pass
+
+
 def sync_pull(auto=False):
     """Apply the setup from the sync folder. Returns True if anything changed."""
     if not addon.getSetting("sync_folder").strip():
@@ -10801,6 +10817,17 @@ def sync_pull(auto=False):
                 names = [n for n in names if not n.startswith(_SYNC_PARENTAL_PREFIXES)]
             if "settings.xml" in names:
                 root = ET.fromstring(zf.read("settings.xml"))
+                remote_vals = {el.get("id"): (el.text or "").strip() for el in root.iter("setting") if el.get("id")}
+                if not _has_iptv_logins(remote_vals.get) and _has_iptv_logins(addon.getSetting):
+                    if auto:
+                        _log("Sync: the shared setup has no IPTV logins - keeping this TV's and sending them instead")
+                        raise _SyncRefused()
+                    if not xbmcgui.Dialog().yesno(
+                        "ClearIPTV",
+                        "The shared setup has no IPTV logins, but this TV has. "
+                        "Taking it would remove this TV's logins.[CR][CR]Take it anyway?",
+                    ):
+                        raise _SyncRefused()
                 for el in root.iter("setting"):
                     sid = el.get("id")
                     if not sid or sid in _SYNC_SKIP_SETTINGS:
@@ -10837,6 +10864,10 @@ def sync_pull(auto=False):
         if not auto:
             xbmc.executebuiltin("Container.Update(plugin://plugin.video.cleariptv/,replace)")
         return True
+    except _SyncRefused:
+        if auto:
+            sync_publish(auto=True)
+        return False
     except Exception as e:
         _log(f"Sync pull failed: {e}")
         if not auto:
@@ -10934,6 +10965,28 @@ def _sync_write_fingerprint():
         _log(f"Sync fingerprint warning: {e}")
 
 
+def _sync_reapply_if_no_logins(remote):
+    """A TV marked up to date but with no IPTV logins: take the shared setup
+    again (once per shared setup, so it can't repeat)."""
+    if _has_iptv_logins(addon.getSetting):
+        return
+    path = os.path.join(xbmcvfs.translatePath(addon.getAddonInfo("profile")), "sync_reapplied.txt")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            if f.read().strip() == remote.get("stamp"):
+                return
+    except OSError:
+        pass
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(remote.get("stamp", ""))
+    except OSError:
+        pass
+    _log("Sync auto: this TV has no IPTV logins - applying the shared setup again")
+    _sync_write_local_stamp("")
+    sync_pull(auto=True)
+
+
 def sync_auto_setup():
     """Same setup on every TV with no buttons to press: a new TV takes it as
     soon as the sync folder is set, a change on any TV goes to the others,
@@ -10950,18 +11003,26 @@ def sync_auto_setup():
         local_stamp = _sync_read_local_stamp()
         me = xbmc.getInfoLabel("System.FriendlyName") or "Kodi"
         if not remote.get("stamp"):
-            sync_publish(auto=True)  # first TV on this sync folder
+            _log("Sync auto: no shared setup yet - sending this TV's (if it has IPTV logins)")
+            sync_publish(auto=True)
         elif remote.get("from_id") == _sync_device_id() or (
             not remote.get("from_id") and remote.get("from") == me and local_stamp == remote.get("stamp")
         ):
-            sync_publish(auto=True)  # this TV made the shared setup: send its current one
+            _log("Sync auto: this TV made the shared setup - sending its current one")
+            sync_publish(auto=True)
         else:
-            sync_pull(auto=True)  # new TV: take everything
+            _log(f"Sync auto: taking the shared setup from {remote.get('from', '?')}")
+            if not sync_pull(auto=True) and remote.get("stamp") == _sync_read_local_stamp():
+                _sync_reapply_if_no_logins(remote)
         return
     if _sync_fingerprint() != baseline:
+        _log("Sync auto: settings changed on this TV - sending them to the others")
         sync_publish(auto=True)
     elif remote.get("stamp") and remote["stamp"] != _sync_read_local_stamp():
+        _log(f"Sync auto: newer setup from {remote.get('from', '?')}")
         sync_pull(auto=True)
+    elif remote.get("stamp"):
+        _sync_reapply_if_no_logins(remote)
 
 
 def _sync_auto_check():

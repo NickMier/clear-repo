@@ -481,10 +481,18 @@ def _setup_target(name):
     return _join(_folder(), "clearstream", name)
 
 
+def _has_accounts(get):
+    return any(str(get(k) or "").strip() for keys in _ACCOUNTS.values() for k in keys)
+
+
 def publish_setup(auto=False):
     if not _folder():
         if not auto:
             xbmcgui.Dialog().ok(g.ADDON_NAME, g.get_language_string(30912))
+        return False
+    if auto and not _has_accounts(g.get_setting):
+        # Never send a setup with no accounts at all: it would wipe the other TVs'
+        _log("not sending: this TV has no accounts set up yet")
         return False
     profile = xbmcvfs.translatePath(g.ADDON_USERDATA_PATH)
     tmp = _local("clearstream-setup-out.zip")
@@ -649,6 +657,11 @@ def pull_setup(auto=False, keep=(), force=False):
                 _apply_providers(zf)
         changed = 0
         own_quality = _own_quality()
+        remote_vals = {el.get("id"): (el.text or "").strip() for el in root.iter("setting") if el.get("id")}
+        if auto and not _has_accounts(remote_vals.get) and _has_accounts(g.get_setting):
+            _log("the shared setup has no accounts: keeping this TV's and sending them instead")
+            publish_setup(auto=True)
+            return False
         for el in root.iter("setting"):
             sid = el.get("id")
             if _skip_setting(sid, own_quality):
