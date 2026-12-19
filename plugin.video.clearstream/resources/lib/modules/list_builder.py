@@ -128,8 +128,13 @@ class ListBuilder:
         :param params: Parameters to send to common_menu_builder method
         :return: List list_items if smart_play Kwarg is True else None
         """
+        # Lists whose owner Trakt no longer shows (deleted or private
+        # accounts) can't be opened, so leave them out instead of failing
+        usable = [i for i in trakt_list if (i.get("info") or {}).get("username")]
+        if len(usable) != len(trakt_list):
+            g.log(f"Skipped {len(trakt_list) - len(usable)} list(s) with no owner on Trakt", "info")
         self._common_menu_builder(
-            [dict(item, art=g.create_icon_dict("list", g.ICONS_PATH)['art']) for item in trakt_list],
+            [dict(item, art=g.create_icon_dict("list", g.ICONS_PATH)['art']) for item in usable],
             g.CONTENT_MENU,
             "traktList",
             **params,
@@ -248,7 +253,7 @@ class ListBuilder:
             elif self.title_appends_general and not mixed_list:
                 name = self._handle_episode_title_appending(name, item, self.title_appends_general)
 
-        if item["info"]["mediatype"] == "list" and self.list_title_appends == 1:
+        if item["info"]["mediatype"] == "list" and self.list_title_appends == 1 and item["info"].get("username"):
             name += f" - {g.color_string(item['info']['username'])}"
 
         if item["info"]["mediatype"] != "list" and prepend_date:
