@@ -4677,3 +4677,27 @@ msgstr ""
 msgctxt "#31266"
 msgid "Test OpenSubtitles"
 msgstr ""
+
+msgctxt "#31270"
+msgid "Your settings change was sent to the other TVs"
+msgstr ""
+
+msgctxt "#31280"
+msgid "Picture quality"
+msgstr ""
+
+msgctxt "#31281"
+msgid "same as the other TVs"
+msgstr ""
+
+msgctxt "#31282"
+msgid "Picture quality for {}"
+msgstr ""
+
+msgctxt "#31283"
+msgid "Select to set this TV's picture quality."
+msgstr ""
+
+msgctxt "#31284"
+msgid "Keep this TV's own picture quality (4K / 1080p, size limits, HDR and other filters) - or set it per TV in TVs in other rooms"
+msgstr ""

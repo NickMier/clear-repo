@@ -349,10 +349,10 @@
 				</setting>
 				<setting id="clearsync.autoSetup" type="boolean" label="30905" help="">
 					<level>0</level>
-					<default>false</default>
+					<default>true</default>
 					<control type="toggle"/>
 				</setting>
-				<setting id="clearsync.ownQuality" type="boolean" label="31160" help="31161">
+				<setting id="clearsync.ownQuality" type="boolean" label="31284" help="31161">
 					<level>0</level>
 					<default>false</default>
 					<control type="toggle"/>

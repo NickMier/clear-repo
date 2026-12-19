@@ -95,6 +95,11 @@ def dispatch(params):
 
         clear_tvs.edit_tv(params.get("id", ""))
 
+    elif action == "clearTvQuality":
+        from resources.lib.modules import clear_tvs
+
+        clear_tvs.choose_quality(params.get("id", ""), xbmc.getInfoLabel("System.FriendlyName"))
+
     elif action == "clearTvTestAll":
         from resources.lib.modules import clear_tvs
 

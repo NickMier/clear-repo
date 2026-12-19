@@ -18,7 +18,7 @@ from resources.lib.modules.clear_features import _read, _write
 from resources.lib.modules.globals import g
 
 STORE = "clear_tvs.json"
-FIELDS = ("name", "ip", "port", "user", "pass", "hidden", "manual")
+FIELDS = ("name", "ip", "port", "user", "pass", "hidden", "manual", "quality")
 
 
 # ------------------------------------------------------------ addresses --
@@ -233,11 +233,13 @@ def manage_menu():
     port = (_jsonrpc_local("Settings.GetSettingValue", setting="services.webserverport") or {}).get("value") or 8080
     web = bool((_jsonrpc_local("Settings.GetSettingValue", setting="services.webserver") or {}).get("value"))
     state = "" if web else "  [COLOR FFFF6B6B]" + g.get_language_string(30977) + "[/COLOR]"
+    my_q = quality_label((load_overrides().get(me["id"]) or {}).get("quality"))
     g.add_directory_item(
-        g.get_language_string(31113).format(f"{me['name']}  [COLOR FF8F9BB3]{local_ip() or '?'}:{port}[/COLOR]{state}"),
-        action="clearNoop",
+        g.get_language_string(31113).format(f"{me['name']}  [COLOR FF8F9BB3]{local_ip() or '?'}:{port}  \u00b7  {my_q}[/COLOR]{state}"),
+        action="clearTvQuality",
+        id=me["id"],
         is_folder=False,
-        description=g.get_language_string(31114),
+        description=g.get_language_string(31114) + " " + g.get_language_string(31283),
         menu_item=g.create_icon_dict("list_liked", g.ICONS_PATH),
     )
     g.add_directory_item(
@@ -258,7 +260,7 @@ def manage_menu():
         )
     for tv in tvs:
         tag = {"auto": 31119, "edited": 31120, "manual": 31121}[tv["source"]]
-        label = describe(tv) + f"  [COLOR FF8F9BB3]{g.get_language_string(tag)}[/COLOR]"
+        label = describe(tv) + f"  [COLOR FF8F9BB3]\u00b7 {quality_label(tv.get('quality'))} \u00b7 {g.get_language_string(tag)}[/COLOR]"
         if tv.get("hidden"):
             label = f"[COLOR FF6B7280]{tv.get('name')} - {g.get_language_string(31122)}[/COLOR]"
         g.add_directory_item(
@@ -328,6 +330,7 @@ def edit_tv(tv_id):
         custom_login = bool(tv.get("user") or tv.get("pass"))
         options = [
             (31140, "test"),
+            (31280, "quality"),
             (31141, "name"),
             (31142, "ip"),
             (31143, "port"),
@@ -347,6 +350,7 @@ def edit_tv(tv_id):
         for label_id, key in options:
             text = g.get_language_string(label_id)
             value = {
+                "quality": quality_label(tv.get("quality")),
                 "name": tv.get("name"),
                 "ip": tv.get("ip"),
                 "port": tv.get("port"),
@@ -360,6 +364,8 @@ def edit_tv(tv_id):
         if key == "test":
             ok, message = test(tv)
             dialog.ok(tv.get("name") or "?", message)
+        elif key == "quality":
+            choose_quality(tv_id, tv.get("name") or "")
         elif key == "name":
             new = _ask_text(31130, tv.get("name") or "")
             if new:
@@ -389,6 +395,30 @@ def edit_tv(tv_id):
             _change(tv_id, hidden=True)
         elif key == "unhide":
             _change(tv_id, hidden="")
+    g.container_refresh()
+
+
+QUALITIES = ["4K", "1080p", "720p"]
+
+
+def quality_label(q):
+    return q if q in QUALITIES else g.get_language_string(31281)
+
+
+def choose_quality(tv_id, name=""):
+    """Picture quality for a TV, set from any TV. That TV keeps its own
+    maximum quality (scraped results above it are never played) and the
+    shared setup leaves it alone."""
+    current = (load_overrides().get(str(tv_id)) or {}).get("quality")
+    labels = [g.get_language_string(31281)] + QUALITIES
+    choice = xbmcgui.Dialog().select(g.get_language_string(31282).format(name), labels, preselect=labels.index(current) if current in labels else 0)
+    if choice < 0:
+        return
+    _change(tv_id, quality="" if choice == 0 else labels[choice])
+    from resources.lib.modules import clear_sync
+
+    if str(tv_id) == clear_sync.device()["id"]:
+        clear_sync.enforce_device_quality()
     g.container_refresh()
 
 

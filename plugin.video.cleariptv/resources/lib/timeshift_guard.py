@@ -107,4 +107,5 @@ def reset():
     data = load()
     data.pop("blocked", None)
     data.pop("pending", None)
+    data.pop("all_off", None)
     save(data)

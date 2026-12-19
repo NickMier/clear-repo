@@ -54,6 +54,8 @@ def _timeshift_on():
     addon = xbmcaddon.Addon(ADDON_ID)
     if addon.getSetting("live_timeshift").lower() == "false":
         return False
+    if timeshift_guard.load().get("all_off"):
+        return False
     if xbmcgui.Window(10000).getProperty("cleariptv.timeshift.failed"):
         return False
     return bool(xbmc.getCondVisibility("System.AddonIsEnabled(inputstream.ffmpegdirect)"))
@@ -95,7 +97,9 @@ def _check_last_crash():
     addon = xbmcaddon.Addon(ADDON_ID)
     xbmc.log(f"[ClearIPTV] Kodi closed while opening '{name}' with pause/rewind; that channel now plays without it", xbmc.LOGWARNING)
     if switched_off:
-        addon.setSetting("live_timeshift", "false")
+        data = timeshift_guard.load()
+        data["all_off"] = True  # this TV only: the shared setting is left alone
+        timeshift_guard.save(data)
         msg = "Pause and rewind switched off: Kodi's FFmpeg Direct player kept crashing on this box"
     else:
         msg = f"{name} closed Kodi when paused TV was on. It will now play without pause/rewind."
@@ -178,6 +182,21 @@ def _check_reminders(with_shared):
                 xbmc.executebuiltin(f"PlayMedia(plugin://{ADDON_ID}/?{urlencode(play)})")
 
 
+def _adopt_folder_from_clearstream():
+    """Sync folder set in ClearStream but not here: use the same one, so a
+    new TV needs pointing at the sync folder only once."""
+    addon = xbmcaddon.Addon(ADDON_ID)
+    if (addon.getSetting("sync_folder") or "").strip():
+        return
+    try:
+        other = (xbmcaddon.Addon("plugin.video.clearstream").getSetting("clearsync.folder") or "").strip()
+    except Exception:
+        return
+    if other:
+        addon.setSetting("sync_folder", other)
+        xbmc.log("[ClearIPTV] Using the sync folder set in ClearStream", xbmc.LOGINFO)
+
+
 class SettingsWatcher(xbmc.Monitor):
     def onSettingsChanged(self):
         try:
@@ -198,7 +217,7 @@ def run():
         xbmc.log(f"[ClearIPTV] Keymap error: {e}", xbmc.LOGWARNING)
     player = GuardPlayer()  # noqa: F841 - keeps the callbacks alive
     _autoplay(monitor)
-    tick, last_sync, last_shared = 20, time.time(), 0
+    tick, last_sync, last_shared, last_setup = 20, time.time(), 0, time.time() - 270
     while not monitor.waitForAbort(tick):
         now = time.time()
         try:
@@ -207,6 +226,14 @@ def run():
                 last_shared = now
         except Exception as e:
             xbmc.log(f"[ClearIPTV] Reminder check error: {e}", xbmc.LOGWARNING)
+        try:
+            _adopt_folder_from_clearstream()
+        except Exception as e:
+            xbmc.log(f"[ClearIPTV] Sync folder check error: {e}", xbmc.LOGWARNING)
+        if now - last_setup >= 300 and not xbmc.Player().isPlaying():
+            last_setup = now
+            # Same setup on every TV (new TV takes it, changes go to the others)
+            xbmc.executebuiltin(f"RunPlugin(plugin://{ADDON_ID}/?mode=sync_auto)")
         if now - last_sync >= WATCHED_SYNC_EVERY:
             last_sync = now
             try:

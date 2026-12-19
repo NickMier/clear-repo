@@ -15,6 +15,7 @@ devices out. Each device signs in to Trakt itself (if you use Trakt at all).
 """
 import json
 import os
+import re
 import threading
 import time
 import uuid
@@ -57,8 +58,71 @@ _QUALITY_SETTINGS = {
 }
 
 
+QUALITY_INDEX = {"4K": "0", "1080p": "1", "720p": "2"}  # general.maxResolution options
+
+
+def device_quality():
+    """Picture quality set for this TV in TVs in other rooms (from any TV)."""
+    try:
+        from resources.lib.modules import clear_tvs
+
+        q = (clear_tvs.load_overrides().get(device()["id"]) or {}).get("quality")
+    except Exception:
+        q = None
+    return q if q in QUALITY_INDEX else None
+
+
 def _own_quality():
-    return str(g.get_setting("clearsync.ownQuality")).lower() == "true"
+    return str(g.get_setting("clearsync.ownQuality")).lower() == "true" or bool(device_quality())
+
+
+def enforce_device_quality():
+    """Keep this TV's maximum quality at what was chosen for it, so scraped
+    results above it are filtered out before anything plays."""
+    q = device_quality()
+    if not q:
+        return False
+    want = QUALITY_INDEX[q]
+    changed = False
+    if str(g.get_setting("general.maxResolution")) != want:
+        g.set_setting("general.maxResolution", want)
+        changed = True
+    try:
+        if int(g.get_setting("general.minResolution") or 3) < int(want):
+            g.set_setting("general.minResolution", "3")
+            changed = True
+    except ValueError:
+        g.set_setting("general.minResolution", "3")
+        changed = True
+    if changed:
+        _log(f"picture quality on this TV kept at {q}")
+    return changed
+
+
+# Settings ClearStream or Kodi change by themselves: never a reason to send
+# the setup to the other TVs (they still travel when it's sent).
+_VOLATILE = re.compile(
+    r"(expir|premiumstatus|version|failure|\.status$|^rd\.(auth|refresh)$|^tvdb\.jw$|localtimezone|^trakt\.)"
+)
+
+
+def settings_hash(own_quality=None):
+    """Fingerprint of the settings that are shared, to notice your changes."""
+    import hashlib
+
+    own_quality = _own_quality() if own_quality is None else own_quality
+    path = os.path.join(xbmcvfs.translatePath(g.ADDON_USERDATA_PATH), "settings.xml")
+    try:
+        root = ET.parse(path).getroot()
+    except (OSError, ET.ParseError):
+        return ""
+    # values as ClearStream holds them now (the file can be written a moment later)
+    items = sorted(
+        (el.get("id"), str(g.get_setting(el.get("id")) or "").strip())
+        for el in root.iter("setting")
+        if el.get("id") and not _skip_setting(el.get("id"), own_quality) and not _VOLATILE.search(el.get("id"))
+    )
+    return hashlib.sha1(json.dumps(items).encode("utf-8")).hexdigest()
 
 
 def _skip_setting(sid, own_quality=None):
@@ -90,6 +154,24 @@ def _log(msg, level="info"):
 
 def _folder():
     return (g.get_setting("clearsync.folder") or "").strip()
+
+
+def adopt_folder_from_cleariptv():
+    """Sync folder set in ClearIPTV but not here: use the same one, so a new
+    TV needs pointing at the sync folder only once."""
+    if _folder():
+        return False
+    try:
+        import xbmcaddon
+
+        other = (xbmcaddon.Addon("plugin.video.cleariptv").getSetting("sync_folder") or "").strip()
+    except Exception:
+        return False
+    if not other:
+        return False
+    g.set_setting("clearsync.folder", other)
+    _log("using the sync folder set in ClearIPTV")
+    return True
 
 
 def activity_enabled():
@@ -399,10 +481,11 @@ def _setup_target(name):
     return _join(_folder(), "clearstream", name)
 
 
-def publish_setup():
+def publish_setup(auto=False):
     if not _folder():
-        xbmcgui.Dialog().ok(g.ADDON_NAME, g.get_language_string(30912))
-        return
+        if not auto:
+            xbmcgui.Dialog().ok(g.ADDON_NAME, g.get_language_string(30912))
+        return False
     profile = xbmcvfs.translatePath(g.ADDON_USERDATA_PATH)
     tmp = _local("clearstream-setup-out.zip")
     try:
@@ -419,19 +502,61 @@ def publish_setup():
         stamp = {
             "stamp": time.strftime("%Y%m%d%H%M%S") + uuid.uuid4().hex[:6],
             "from": device()["name"],
+            "from_id": device()["id"],
             "version": g.VERSION,
         }
         _remote_write_text(_setup_target(SETUP_STAMP), json.dumps(stamp))
-        _write_json(_local("clearsync_setup_applied.json"), stamp)
-        xbmcgui.Dialog().notification(g.ADDON_NAME, g.get_language_string(30913), time=3000)
+        _write_json(_local("clearsync_setup_applied.json"), dict(stamp, hash=settings_hash()))
+        if auto:
+            _log("settings changed here: sent to the other TVs")
+            xbmcgui.Dialog().notification(g.ADDON_NAME, g.get_language_string(31270), time=2500)
+        else:
+            xbmcgui.Dialog().notification(g.ADDON_NAME, g.get_language_string(30913), time=3000)
+        return True
     except Exception as e:
         _log(f"publish failed: {e}", "error")
-        xbmcgui.Dialog().ok(g.ADDON_NAME, f"{g.get_language_string(30914)}\n\n{e}")
+        if not auto:
+            xbmcgui.Dialog().ok(g.ADDON_NAME, f"{g.get_language_string(30914)}\n\n{e}")
+        return False
     finally:
         try:
             os.remove(tmp)
         except OSError:
             pass
+
+
+def _remote_stamp():
+    try:
+        return json.loads(_remote_read_text(_setup_target(SETUP_STAMP)) or "{}")
+    except (ValueError, TypeError):
+        return {}
+
+
+def auto_setup():
+    """Keeps every TV's setup the same with no buttons to press:
+    * a TV that has never had the setup takes it as soon as the sync
+      folder is set;
+    * a change made on any TV is sent to the others;
+    * a newer setup from another TV is taken."""
+    if not _folder():
+        return
+    applied = _read_json(_local("clearsync_setup_applied.json"), {})
+    remote = _remote_stamp()
+    me = device()
+    if not applied.get("hash"):
+        if not remote.get("stamp"):
+            publish_setup(auto=True)  # first TV on this sync folder
+        elif remote.get("from_id") == me["id"] or (
+            not remote.get("from_id") and remote.get("from") == me["name"] and applied.get("stamp") == remote.get("stamp")
+        ):
+            publish_setup(auto=True)  # this TV made the shared setup: send its current one
+        else:
+            pull_setup(auto=True)  # new TV: take everything
+        return
+    if settings_hash() != applied["hash"]:
+        publish_setup(auto=True)
+    elif remote.get("stamp") and remote["stamp"] != applied.get("stamp"):
+        pull_setup(auto=True)
 
 
 def pull_setup(auto=False):
@@ -449,6 +574,8 @@ def pull_setup(auto=False):
         return False
     local = _read_json(_local("clearsync_setup_applied.json"), {})
     if auto and local.get("stamp") == remote["stamp"]:
+        if not local.get("hash"):  # already up to date (from before automatic sending)
+            _write_json(_local("clearsync_setup_applied.json"), dict(local, hash=settings_hash()))
         return False
     tmp = _local("clearstream-setup-in.zip")
     try:
@@ -468,7 +595,8 @@ def pull_setup(auto=False):
             if g.get_setting(sid) != val:
                 g.set_setting(sid, val)
                 changed += 1
-        _write_json(_local("clearsync_setup_applied.json"), remote)
+        enforce_device_quality()
+        _write_json(_local("clearsync_setup_applied.json"), dict(remote, hash=settings_hash(own_quality)))
         _log(f"setup from {remote.get('from')}: {changed} setting(s) changed")
         xbmcgui.Dialog().notification(
             g.ADDON_NAME, g.get_language_string(30916).format(remote.get("from", "")), time=3000
@@ -563,8 +691,10 @@ def service_tick(first=False):
             if activity_enabled():
                 push()  # stay light while something is playing
             return
-        if g.get_bool_setting("clearsync.autoSetup"):
-            pull_setup(auto=True)  # cheap: only reads a small stamp file
+        adopt_folder_from_cleariptv()
+        enforce_device_quality()
+        if str(g.get_setting("clearsync.autoSetup")).lower() != "false":
+            auto_setup()  # cheap: a small stamp file and a fingerprint
         sync_now()
     except Exception as e:
         _log(f"service tick failed: {e}", "warning")

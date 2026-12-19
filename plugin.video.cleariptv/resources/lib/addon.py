@@ -2161,6 +2161,13 @@ def _timeshift_enabled():
     installed and enabled, and it hasn't failed already this Kodi session."""
     if addon.getSetting("live_timeshift").lower() == "false":
         return False
+    try:
+        import timeshift_guard
+
+        if timeshift_guard.load().get("all_off"):
+            return False
+    except Exception:
+        pass
     if xbmcgui.Window(10000).getProperty("cleariptv.timeshift.failed"):
         return False
     return bool(xbmc.getCondVisibility("System.AddonIsEnabled(inputstream.ffmpegdirect)"))
@@ -10708,11 +10715,12 @@ def _sync_read_remote_stamp():
         f.close()
 
 
-def sync_publish():
+def sync_publish(auto=False):
     """Send this device's setup to the sync folder."""
     if not addon.getSetting("sync_folder").strip():
-        xbmcgui.Dialog().ok("ClearIPTV", "Choose a sync folder first (Settings > Sync between devices).")
-        return
+        if not auto:
+            xbmcgui.Dialog().ok("ClearIPTV", "Choose a sync folder first (Settings > Sync between devices).")
+        return False
     include_history = False
     profile_path = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
     tmp_zip = os.path.join(xbmcvfs.translatePath("special://temp/"), SYNC_ZIP)
@@ -10729,6 +10737,7 @@ def sync_publish():
         stamp = {
             "stamp": datetime.datetime.now().strftime("%Y%m%d%H%M%S") + uuid.uuid4().hex[:6],
             "from": xbmc.getInfoLabel("System.FriendlyName") or "Kodi",
+            "from_id": _sync_device_id(),
             "version": addon.getAddonInfo("version"),
             "files": count,
         }
@@ -10738,11 +10747,20 @@ def sync_publish():
         finally:
             f.close()
         _sync_write_local_stamp(stamp["stamp"])
+        _sync_write_fingerprint()
         _log(f"Sync: published {count} file(s)")
-        xbmcgui.Dialog().notification("ClearIPTV", "Setup sent to the sync folder", xbmcgui.NOTIFICATION_INFO, 3000)
+        xbmcgui.Dialog().notification(
+            "ClearIPTV",
+            "Your change was sent to the other TVs" if auto else "Setup sent to the sync folder",
+            xbmcgui.NOTIFICATION_INFO,
+            2500 if auto else 3000,
+        )
+        return True
     except Exception as e:
         _log(f"Sync publish failed: {e}")
-        xbmcgui.Dialog().ok("ClearIPTV", f"Couldn't send the setup to the sync folder.\n\n{e}")
+        if not auto:
+            xbmcgui.Dialog().ok("ClearIPTV", f"Couldn't send the setup to the sync folder.\n\n{e}")
+        return False
     finally:
         try:
             os.remove(tmp_zip)
@@ -10766,6 +10784,8 @@ def sync_pull(auto=False):
             xbmcgui.Dialog().ok("ClearIPTV", "No shared setup found in the sync folder yet. Use 'Send this device's setup' on your main device first.")
         return False
     if auto and remote["stamp"] == _sync_read_local_stamp():
+        if not _sync_read_fingerprint():
+            _sync_write_fingerprint()  # up to date from before automatic sending
         return False
     include_history = False
     keep_parental = _sync_keep_parental()
@@ -10801,6 +10821,7 @@ def sync_pull(auto=False):
                 os.replace(tmp, target)
                 applied += 1
         _sync_write_local_stamp(remote["stamp"])
+        _sync_write_fingerprint()
         # Same follow-up as a restore: fresh caches, PVR rebuilt for the new setup
         for flag in ("credentials_saved", "pvr_sync_after_profile_load.flag"):
             with open(os.path.join(profile_path, flag), "w", encoding="utf-8") as f:
@@ -10828,9 +10849,124 @@ def sync_pull(auto=False):
             pass
 
 
+# Settings ClearIPTV changes by itself: never a reason to send the setup
+_SYNC_VOLATILE_SETTINGS = {
+    "active_pvr_profile",
+    "pvr_fav_saved_state",
+    "profile_defaults_migrated_v200d",
+    "live_timeshift",
+}
+
+
+def _sync_device_id():
+    path = os.path.join(xbmcvfs.translatePath(addon.getAddonInfo("profile")), "sync_device_id.txt")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            value = f.read().strip()
+        if value:
+            return value
+    except OSError:
+        pass
+    value = uuid.uuid4().hex[:12]
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(value)
+    except OSError:
+        pass
+    return value
+
+
+def _sync_fingerprint():
+    """Fingerprint of what the shared setup carries, to notice your changes."""
+    import hashlib
+
+    profile_path = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
+    keep_parental = _sync_keep_parental()
+    parts = []
+    try:
+        names = sorted(os.listdir(profile_path))
+    except OSError:
+        return ""
+    for fname in names:
+        fpath = os.path.join(profile_path, fname)
+        if not os.path.isfile(fpath) or not _sync_file_allowed(fname, False):
+            continue
+        if keep_parental and fname.startswith(_SYNC_PARENTAL_PREFIXES):
+            continue
+        try:
+            if fname == "settings.xml":
+                root = ET.parse(fpath).getroot()
+                # values as Kodi holds them now (the file can be written a moment later)
+                items = sorted(
+                    (el.get("id"), (addon.getSetting(el.get("id")) or "").strip())
+                    for el in root.iter("setting")
+                    if el.get("id")
+                    and el.get("id") not in _SYNC_SKIP_SETTINGS
+                    and el.get("id") not in _SYNC_VOLATILE_SETTINGS
+                    and not (keep_parental and el.get("id") in _SYNC_PARENTAL_SETTINGS)
+                )
+                parts.append(("settings", json.dumps(items)))
+            else:
+                with open(fpath, "rb") as f:
+                    parts.append((fname, hashlib.sha1(f.read()).hexdigest()))
+        except (OSError, ET.ParseError):
+            continue
+    return hashlib.sha1(json.dumps(parts).encode("utf-8")).hexdigest()
+
+
+def _sync_fp_path():
+    return os.path.join(xbmcvfs.translatePath(addon.getAddonInfo("profile")), "sync_fingerprint.txt")
+
+
+def _sync_read_fingerprint():
+    try:
+        with open(_sync_fp_path(), "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def _sync_write_fingerprint():
+    try:
+        with open(_sync_fp_path(), "w", encoding="utf-8") as f:
+            f.write(_sync_fingerprint())
+    except OSError as e:
+        _log(f"Sync fingerprint warning: {e}")
+
+
+def sync_auto_setup():
+    """Same setup on every TV with no buttons to press: a new TV takes it as
+    soon as the sync folder is set, a change on any TV goes to the others,
+    and a newer setup from another TV is taken."""
+    if not addon.getSetting("sync_folder").strip() or addon.getSetting("sync_auto").lower() == "false":
+        return
+    try:
+        remote = _sync_read_remote_stamp() or {}
+    except Exception as e:
+        _log(f"Sync: couldn't read the sync folder: {e}")
+        return
+    baseline = _sync_read_fingerprint()
+    if not baseline:
+        local_stamp = _sync_read_local_stamp()
+        me = xbmc.getInfoLabel("System.FriendlyName") or "Kodi"
+        if not remote.get("stamp"):
+            sync_publish(auto=True)  # first TV on this sync folder
+        elif remote.get("from_id") == _sync_device_id() or (
+            not remote.get("from_id") and remote.get("from") == me and local_stamp == remote.get("stamp")
+        ):
+            sync_publish(auto=True)  # this TV made the shared setup: send its current one
+        else:
+            sync_pull(auto=True)  # new TV: take everything
+        return
+    if _sync_fingerprint() != baseline:
+        sync_publish(auto=True)
+    elif remote.get("stamp") and remote["stamp"] != _sync_read_local_stamp():
+        sync_pull(auto=True)
+
+
 def _sync_auto_check():
     """Called when the main menu opens: at most every 15 minutes per session."""
-    if addon.getSetting("sync_auto").lower() != "true":
+    if addon.getSetting("sync_auto").lower() == "false":
         return
     win = xbmcgui.Window(10000)
     last = win.getProperty("cleariptv.sync.checked")
@@ -10840,7 +10976,7 @@ def _sync_auto_check():
     except ValueError:
         pass
     win.setProperty("cleariptv.sync.checked", str(time.time()))
-    sync_pull(auto=True)
+    sync_auto_setup()
 
 
 def clear_provider_metadata_cache():
@@ -12498,7 +12634,7 @@ elif mode == "timeshift_guard_reset":
     timeshift_guard.reset()
     xbmcgui.Dialog().notification(
         "ClearIPTV",
-        f"Pause/rewind is back on for {n} channel(s). Turn it on again in settings if it was switched off."
+        f"Pause/rewind is back on for {n} channel(s) on this TV."
         if n else "No channels were playing without pause.",
         addon.getAddonInfo("icon"),
         6000,
@@ -12510,6 +12646,11 @@ elif mode == "sync_publish":
     sync_publish()
 elif mode == "sync_pull":
     sync_pull(auto=False)
+elif mode == "sync_auto":
+    try:
+        sync_auto_setup()
+    except Exception as e:
+        _log(f"Automatic sync error: {e}")
 elif mode == "backup_settings":
     try:
         backup_settings()
