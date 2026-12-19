@@ -319,16 +319,53 @@ class EPG:
             return
 
         lang_pref = (self.addon.getSetting("epg_language") or "").lower()
+        self.channel_names, self.programs = self._parse_root(root, lang_pref)
 
+        # Optional second guide (Settings > TV guide > Extra guide) fills in
+        # channels the provider's guide doesn't cover.
+        extra_url = (self.addon.getSetting("epg_extra_url") or "").strip()
+        if extra_url:
+            extra_root = self._try_fetch_epg(extra_url)
+            if extra_root is not None:
+                names2, progs2 = self._parse_root(extra_root, lang_pref)
+                added = 0
+                for cid, progs in progs2.items():
+                    if cid not in self.programs:
+                        self.programs[cid] = progs
+                        self.channel_names.setdefault(cid, names2.get(cid, cid))
+                        added += 1
+                _epg_log(f"Extra guide added {added} channels")
+            else:
+                _epg_log("Extra guide could not be loaded")
+
+        try:
+            past_days = int(self.addon.getSetting("epg_past_days") or "3")
+        except ValueError:
+            past_days = 3
+        cutoff = time.time() - (past_days * 86400)
+
+        for ch in self.programs:
+            self.programs[ch] = [
+                p for p in self.programs[ch] if _parse_xmltv_time(p["stop"]) > cutoff
+            ]
+            self.programs[ch].sort(key=lambda x: x["start"])
+            self._program_starts[ch] = [
+                _parse_xmltv_time(p["start"]) for p in self.programs[ch]
+            ]
+        _epg_log(f"Parsed {len(self.programs)} channels from XMLTV")
+        self._save_cache()
+
+    def _parse_root(self, root, lang_pref):
+        """(channel names, programmes) from one XMLTV document."""
         # Build channel name map from <channel> elements
-        self.channel_names = {}
+        channel_names = {}
         for ch_el in root.findall("channel"):
             ch_id = ch_el.get("id", "")
             if ch_id:
                 disp = ch_el.find("display-name")
-                self.channel_names[ch_id] = disp.text if disp is not None else ch_id
+                channel_names[ch_id] = disp.text if disp is not None else ch_id
 
-        self.programs = {}
+        programs = {}
         for prog in root.findall("programme"):
             channel = prog.get("channel", "")
             if not channel:
@@ -366,24 +403,8 @@ class EPG:
                 "stop_timestamp": _xmltv_time_to_simple(stop),
                 "duration_sec": _xmltv_duration_sec(start, stop),
             }
-            self.programs.setdefault(channel, []).append(entry)
-
-        try:
-            past_days = int(self.addon.getSetting("epg_past_days") or "3")
-        except ValueError:
-            past_days = 3
-        cutoff = time.time() - (past_days * 86400)
-
-        for ch in self.programs:
-            self.programs[ch] = [
-                p for p in self.programs[ch] if _parse_xmltv_time(p["stop"]) > cutoff
-            ]
-            self.programs[ch].sort(key=lambda x: x["start"])
-            self._program_starts[ch] = [
-                _parse_xmltv_time(p["start"]) for p in self.programs[ch]
-            ]
-        _epg_log(f"Parsed {len(self.programs)} channels from XMLTV")
-        self._save_cache()
+            programs.setdefault(channel, []).append(entry)
+        return channel_names, programs
 
     def _fetch_in_background(self):
         try:
@@ -521,15 +542,67 @@ class EPG:
         return ts + (self.offset_hours * 3600)
 
     def _build_id_index(self):
-        lower, as_str = {}, {}
+        from channels import guide_key
+
+        lower, as_str, gkeys = {}, {}, {}
         for cid in self.programs:
             lower.setdefault(cid.lower(), cid)
             as_str.setdefault(str(cid), cid)
-        self._id_index = (lower, as_str, list(lower.items()), {}, id(self.programs))
+            k = guide_key(cid)
+            if k:
+                gkeys.setdefault(k, cid)
+        for cid, disp in (self.channel_names or {}).items():
+            if cid in self.programs and disp:
+                k = guide_key(disp)
+                if k:
+                    gkeys.setdefault(k, cid)
+        self._id_index = (lower, as_str, list(lower.items()), {}, id(self.programs), gkeys, list(gkeys.items()))
+
+    # ---- guide choices made by hand (long-press > Choose guide) ----
+    def guide_map_path(self):
+        return os.path.join(self.profile_path, "guide_map.json")
+
+    def guide_map(self):
+        if getattr(self, "_guide_map", None) is None:
+            try:
+                with open(self.guide_map_path(), "r", encoding="utf-8") as f:
+                    self._guide_map = json.load(f)
+            except (OSError, ValueError):
+                self._guide_map = {}
+        return self._guide_map
+
+    def set_guide_for(self, channel_name, guide_id):
+        from channels import station_key
+
+        data = dict(self.guide_map())
+        key = station_key(channel_name)
+        if guide_id:
+            data[key] = guide_id
+        else:
+            data.pop(key, None)
+        tmp = self.guide_map_path() + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, self.guide_map_path())
+        self._guide_map = data
+        self._id_index = None
+
+    def guide_channels(self):
+        """[(guide id, display name)] of guide channels that have programmes."""
+        names = self.channel_names or {}
+        return sorted(((cid, names.get(cid) or cid) for cid in self.programs), key=lambda x: x[1].lower())
 
     def find_channel_strict(self, channel_id, channel_name=""):
         """Exact matches only (id, case-insensitive name, numeric id): no slow
         partial-name scan. Used when checking thousands of channels at once."""
+        if channel_name:
+            from channels import station_key
+
+            mapped = self.guide_map().get(station_key(channel_name))
+            if mapped == "__none__":
+                return None
+            if mapped and mapped in self.programs:
+                return mapped
         if channel_id and channel_id in self.programs:
             return channel_id
         if self._id_index is None or self._id_index[4] != id(self.programs):
@@ -539,17 +612,33 @@ class EPG:
             return lower[channel_name.lower()]
         if channel_id and str(channel_id) in as_str:
             return as_str[str(channel_id)]
+        from channels import guide_key
+
+        gkeys = self._id_index[5]
+        for text in (channel_name, channel_id):
+            k = guide_key(str(text)) if text else ""
+            if k and k in gkeys:
+                return gkeys[k]
         return None
 
     def _find_channel_id(self, channel_id, channel_name=""):
         if not channel_id and not channel_name:
             return None
+        # Chosen by hand for this station wins over everything
+        if channel_name:
+            from channels import station_key
+
+            mapped = self.guide_map().get(station_key(channel_name))
+            if mapped == "__none__":
+                return None  # "No guide for this channel" chosen by hand
+            if mapped and mapped in self.programs:
+                return mapped
         # Exact ID match
         if channel_id and channel_id in self.programs:
             return channel_id
         if self._id_index is None or self._id_index[4] != id(self.programs):
             self._build_id_index()
-        lower, as_str, lower_items, memo, _ = self._id_index
+        lower, as_str, lower_items, memo = self._id_index[:4]
         key = (channel_id, channel_name)
         if key in memo:
             return memo[key]
@@ -561,12 +650,27 @@ class EPG:
         # Numeric ID vs string match
         if found is None and channel_id and str(channel_id) in as_str:
             found = as_str[str(channel_id)]
-        # Partial name match (precomputed lowercase ids, same order as before)
-        if found is None and name_lower:
-            for cl, cid in lower_items:
-                if name_lower in cl or cl in name_lower:
-                    found = cid
+        # Tidy names on both sides: 'UK ▎SKY SPORTS NEWS FHD ◉ rec' matches
+        # 'SkySportsNews.uk' and 'Sky Sports News HD'
+        if found is None:
+            from channels import guide_key
+
+            gkeys, gitems = self._id_index[5], self._id_index[6]
+            nk = guide_key(channel_name) if channel_name else ""
+            ik = guide_key(str(channel_id)) if channel_id else ""
+            for k in (nk, ik):
+                if k and k in gkeys:
+                    found = gkeys[k]
                     break
+            # Nearly the same name only (never Sky Sports Mix for Main Event)
+            if found is None and nk and len(nk) >= 6:
+                best = 0.0
+                for gk, cid in gitems:
+                    if len(gk) < 6 or not (nk in gk or gk in nk):
+                        continue
+                    ratio = min(len(nk), len(gk)) / max(len(nk), len(gk))
+                    if ratio >= 0.85 and ratio > best:
+                        best, found = ratio, cid
         memo[key] = found
         return found
 

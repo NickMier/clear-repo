@@ -147,6 +147,10 @@ class Resolver:
                 selected_file["stream_link"] if g.get_bool_setting("premiumize.transcoded") else selected_file["link"]
             )
 
+        if source.get("clear_direct"):
+            # ClearStream's own direct links (Easynews, NAS copies): ready to play
+            return source["url"] if not source["url"].endswith(".rar") else None
+
         if "provider_imports" in source:
             source = self._handle_provider_imports_resolving(source)
 

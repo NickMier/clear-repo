@@ -190,6 +190,14 @@
         <setting label="Show Last and Previous channel in the menu" type="bool" id="show_last_channel" default="true"/>
         <setting label="Start the last channel when Kodi starts" type="bool" id="autoplay_last_channel" default="false"/>
         <setting label="Show 'On now' in the menu" type="bool" id="show_on_now" default="true"/>
+        <setting type="lsep" label="Channels"/>
+        <setting label="One entry per channel (SD / HD / FHD copies merged)" type="bool" id="merge_channels" default="true"/>
+        <setting label="Tidy channel names (Sky Sports News instead of UK ▎SKY SPORTS NEWS FHD)" type="bool" id="neat_channel_names" default="true"/>
+        <setting label="Picture quality on this TV" type="labelenum" id="channel_quality" default="Best available" values="Best available|4K|FHD|HD|SD"/>
+        <setting label="Show what's on when a channel starts" type="bool" id="now_next_banner" default="true"/>
+        <setting label="Channel up / down buttons change channel while watching" type="bool" id="zap_buttons" default="true"/>
+        <setting label="Sports finder" type="action" id="sports_finder_btn" action="ActivateWindow(Videos,plugin://plugin.video.cleariptv/?mode=sports_finder,return)"/>
+        <setting label="Programme reminders" type="action" id="programme_reminders_btn" action="ActivateWindow(Videos,plugin://plugin.video.cleariptv/?mode=programme_reminders,return)"/>
         <setting type="lsep" label="Buffer"/>
         <setting label="Enable buffering" type="bool" id="buffer_fix_enabled" default="true"/>
         <setting label="Buffer size (MB)" type="labelenum" id="buffer_size_mb" default="100" values="20|50|100|200|500" enable="eq(-1,true)"/>
@@ -211,6 +219,9 @@
         <setting label="Force refresh EPG on startup" type="bool" id="epg_force_refresh_startup" default="false"/>
         <setting label="EPG timezone (hours)" type="slider" id="epg_offset" default="0" range="-12,1,12"/>
         <setting label="EPG past days limit" type="number" id="epg_past_days" default="3"/>
+        <setting label="Extra guide (XMLTV address) for channels your provider's guide misses" type="text" id="epg_extra_url" default=""/>
+        <setting label="Guide check: channels with no programmes" type="action" id="guide_check_btn" action="RunPlugin(plugin://plugin.video.cleariptv/?mode=guide_check)"/>
+        <setting label="Forget guides chosen by hand" type="action" id="guide_map_reset_btn" action="RunPlugin(plugin://plugin.video.cleariptv/?mode=guide_map_reset)"/>
         <setting label="Replay days back" type="number" id="replay_days" default="7"/>
         <setting label="EPG refresh interval (hours)" type="number" id="pvr_epg_refresh" default="12"/>
         <setting type="lsep"/>

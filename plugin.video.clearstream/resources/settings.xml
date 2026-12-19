@@ -514,6 +514,193 @@
 					<control type="toggle"/>
 				</setting>
 			</group>
+			<group id="4" label="31200">
+				<setting id="clear.radarr.url" type="string" label="31201" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>31201</heading>
+					</control>
+				</setting>
+				<setting id="clear.radarr.key" type="string" label="31202" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>31202</heading>
+						<hidden>true</hidden>
+					</control>
+				</setting>
+				<setting id="clear.radarr.profile" type="string" label="31203" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>31203</heading>
+					</control>
+				</setting>
+				<setting id="clear.radarr.pathFrom" type="string" label="31204" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>31204</heading>
+					</control>
+				</setting>
+				<setting id="clear.radarr.pathTo" type="string" label="31205" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>31205</heading>
+					</control>
+				</setting>
+				<setting id="clear.radarr.test" type="action" label="31206" help="">
+					<level>0</level>
+					<data>RunPlugin(plugin://plugin.video.clearstream/?action=clearArrTest&amp;app=radarr)</data>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="button" format="action"/>
+				</setting>
+				<setting id="clear.sonarr.url" type="string" label="31207" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>31207</heading>
+					</control>
+				</setting>
+				<setting id="clear.sonarr.key" type="string" label="31208" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>31208</heading>
+						<hidden>true</hidden>
+					</control>
+				</setting>
+				<setting id="clear.sonarr.profile" type="string" label="31203" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>31203</heading>
+					</control>
+				</setting>
+				<setting id="clear.sonarr.pathFrom" type="string" label="31204" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>31204</heading>
+					</control>
+				</setting>
+				<setting id="clear.sonarr.pathTo" type="string" label="31205" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>31205</heading>
+					</control>
+				</setting>
+				<setting id="clear.sonarr.test" type="action" label="31209" help="">
+					<level>0</level>
+					<data>RunPlugin(plugin://plugin.video.clearstream/?action=clearArrTest&amp;app=sonarr)</data>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="button" format="action"/>
+				</setting>
+				<setting id="clear.arr.nasFirst" type="boolean" label="31210" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="clear.arr.badge" type="boolean" label="31211" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
+			</group>
+			<group id="5" label="31260">
+				<setting id="clear.forcedSubs" type="boolean" label="31261" help="">
+					<level>0</level>
+					<default>false</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="clear.subLang" type="string" label="31262" help="">
+					<level>0</level>
+					<default>en</default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>31262</heading>
+					</control>
+				</setting>
+				<setting id="clear.os.apikey" type="string" label="31263" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>31263</heading>
+						<hidden>true</hidden>
+					</control>
+				</setting>
+				<setting id="clear.os.user" type="string" label="31264" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>31264</heading>
+					</control>
+				</setting>
+				<setting id="clear.os.pass" type="string" label="31265" help="">
+					<level>0</level>
+					<default></default>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>31265</heading>
+						<hidden>true</hidden>
+					</control>
+				</setting>
+				<setting id="clear.os.test" type="action" label="31266" help="">
+					<level>0</level>
+					<data>RunPlugin(plugin://plugin.video.clearstream/?action=clearSubsTest)</data>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="button" format="action"/>
+				</setting>
+			</group>
 		</category>
 		<category id="themes" label="30199" help="">
 			<group id="1" label="30595">

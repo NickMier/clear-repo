@@ -4517,3 +4517,163 @@ msgstr ""
 msgctxt "#31161"
 msgid "Turn on for a TV that needs different picture settings from the others. The shared setup then leaves its quality alone, and when this TV sends its setup, its quality isn't passed on."
 msgstr ""
+
+msgctxt "#31200"
+msgid "Radarr and Sonarr"
+msgstr ""
+
+msgctxt "#31201"
+msgid "Radarr address (e.g. http://192.168.1.10:7878)"
+msgstr ""
+
+msgctxt "#31202"
+msgid "Radarr API key"
+msgstr ""
+
+msgctxt "#31203"
+msgid "Quality profile to use (blank = the first one)"
+msgstr ""
+
+msgctxt "#31204"
+msgid "Library folder as Radarr/Sonarr see it (e.g. /movies)"
+msgstr ""
+
+msgctxt "#31205"
+msgid "Same folder as Kodi sees it (e.g. smb://nas/video/Movies)"
+msgstr ""
+
+msgctxt "#31206"
+msgid "Test Radarr"
+msgstr ""
+
+msgctxt "#31207"
+msgid "Sonarr address (e.g. http://192.168.1.10:8989)"
+msgstr ""
+
+msgctxt "#31208"
+msgid "Sonarr API key"
+msgstr ""
+
+msgctxt "#31209"
+msgid "Test Sonarr"
+msgstr ""
+
+msgctxt "#31210"
+msgid "Play the NAS copy first when there is one"
+msgstr ""
+
+msgctxt "#31211"
+msgid "Show 'On NAS' in lists"
+msgstr ""
+
+msgctxt "#31220"
+msgid "Enter the {} address and API key first (Settings > Radarr and Sonarr)."
+msgstr ""
+
+msgctxt "#31221"
+msgid "{0} didn't accept the API key. It's in {0} > Settings > General."
+msgstr ""
+
+msgctxt "#31222"
+msgid "Couldn't reach {}. Check the address and port."
+msgstr ""
+
+msgctxt "#31223"
+msgid "{} {} is connected. Library folders: {}"
+msgstr ""
+
+msgctxt "#31224"
+msgid "To play NAS copies, also set the library folder as Radarr/Sonarr see it and as Kodi sees it."
+msgstr ""
+
+msgctxt "#31225"
+msgid "Couldn't find {} to add."
+msgstr ""
+
+msgctxt "#31226"
+msgid "{} is already in your library."
+msgstr ""
+
+msgctxt "#31227"
+msgid "Added {}. It will download to your library."
+msgstr ""
+
+msgctxt "#31228"
+msgid "{} couldn't add it. Check its root folder and quality profiles."
+msgstr ""
+
+msgctxt "#31229"
+msgid "This one is missing the details needed to add it."
+msgstr ""
+
+msgctxt "#31230"
+msgid "• On NAS"
+msgstr ""
+
+msgctxt "#31240"
+msgid "Enter your OpenSubtitles API key first (Settings > Subtitles). It's free: opensubtitles.com > your profile > API consumers."
+msgstr ""
+
+msgctxt "#31241"
+msgid "Enter your OpenSubtitles username and password too - downloading subtitles needs them."
+msgstr ""
+
+msgctxt "#31242"
+msgid "OpenSubtitles is working."
+msgstr ""
+
+msgctxt "#31243"
+msgid "OpenSubtitles didn't accept that API key, username or password."
+msgstr ""
+
+msgctxt "#31244"
+msgid "Couldn't reach OpenSubtitles. Try again later."
+msgstr ""
+
+msgctxt "#31250"
+msgid "In watching order, with what you've seen ticked"
+msgstr ""
+
+msgctxt "#31251"
+msgid "Couldn't load this series right now."
+msgstr ""
+
+msgctxt "#31252"
+msgid "This film isn't part of a series."
+msgstr ""
+
+msgctxt "#31253"
+msgid "Film series"
+msgstr ""
+
+msgctxt "#31254"
+msgid "Bond, Star Wars, Marvel and more, in watching order"
+msgstr ""
+
+msgctxt "#31260"
+msgid "Subtitles"
+msgstr ""
+
+msgctxt "#31261"
+msgid "Subtitles for foreign-language parts only, when a film has them"
+msgstr ""
+
+msgctxt "#31262"
+msgid "Subtitle language (two letters, e.g. en)"
+msgstr ""
+
+msgctxt "#31263"
+msgid "OpenSubtitles API key"
+msgstr ""
+
+msgctxt "#31264"
+msgid "OpenSubtitles username"
+msgstr ""
+
+msgctxt "#31265"
+msgid "OpenSubtitles password"
+msgstr ""
+
+msgctxt "#31266"
+msgid "Test OpenSubtitles"
+msgstr ""

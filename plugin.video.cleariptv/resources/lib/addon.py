@@ -19,6 +19,9 @@ import xbmcplugin
 import xbmcvfs
 
 from iptv import IPTV, build_m3u_content
+import channels
+import reminders
+import sports
 from epg import EPG, _parse_xmltv_time, epg_file_has_data, epg_quiet_notify
 from favorites import Favorites
 from history import WatchHistory, ResumePoints, WatchedMovies, WatchedEpisodes
@@ -2255,6 +2258,9 @@ def play_stream(
     if stype == "live":
         _set_live_props(li)
         xbmcgui.Window(10000).setProperty("cleariptv.opening_name", title or name or "")
+        xbmcgui.Window(10000).setProperty("cleariptv.zap_url", play_url)
+        if not args.get("rc"):
+            _show_banner_when_playing(title or _neat(name), name, args.get("epg", [""])[0], pnum, icon)
     # Resume point for non-live content (Kodi handles resume popup)
     resume_pos = (
         _resume_db(pnum).get_position(name, play_url)
@@ -2535,6 +2541,7 @@ def _watch_live_health(name, reconnect=True):
         rc = 0
     replay = _replay_url()
     used_timeshift = _timeshift_enabled()
+    next_copy = _next_alt_url()
 
     def _worker():
         player = _HealthPlayer()
@@ -2561,6 +2568,9 @@ def _watch_live_health(name, reconnect=True):
                 xbmcgui.Window(10000).setProperty("cleariptv.timeshift.failed", "1")
                 _log("Timeshift playback failed; retrying without pause/rewind for this session")
                 xbmc.executebuiltin(f"PlayMedia({replay})")
+            elif next_copy and not player.user_stopped:
+                _log(f"{name} didn't start; trying another copy of the channel")
+                xbmc.executebuiltin(f"PlayMedia({next_copy})")
             return
         if not reconnect:
             return
@@ -2598,6 +2608,10 @@ def _watch_live_health(name, reconnect=True):
         if not reason or player.user_stopped:
             return
         attempt = 1 if time.monotonic() - started > 60 else rc + 1
+        if attempt > 3 and next_copy:
+            _log(f"Stream health: {name} keeps failing; trying another copy of the channel")
+            xbmc.executebuiltin(f"PlayMedia({next_copy})")
+            return
         if attempt > 3:
             _log(f"Stream health: giving up on {name} after 3 reconnects")
             if not player.isPlaying():
@@ -6918,6 +6932,10 @@ def live_menu(profile_num=None):
                 listitem=li,
                 isFolder=True,
             )
+            for label, m in (("Sports finder", "sports_finder"), ("Programme reminders", "programme_reminders")):
+                li = xbmcgui.ListItem(label=f"[COLOR yellow]{label}[/COLOR]")
+                li.setArt({"icon": "DefaultAddonPVRClient.png"})
+                xbmcplugin.addDirectoryItem(addon_handle, build_url({"mode": m}), li, isFolder=True)
             xtream_categories("live", profile_num)
             return
 
@@ -7152,6 +7170,12 @@ def xtream_streams(stype, cat_id, page=1, adult="0", profile_num=None):
             except Exception:
                 pass  # Malformed "added" field — keep provider order
 
+    # One entry per station: SD / HD / FHD copies merged (Settings > Live TV)
+    stations = None
+    if stype == "live" and _merge_on():
+        stations = channels.merge_streams(streams)
+        streams = stations
+
     epg = EPG(addon, profile_num=pnum)
     epg.load_now()
     if epg.is_refreshing:
@@ -7179,15 +7203,42 @@ def xtream_streams(stype, cat_id, page=1, adult="0", profile_num=None):
     show_epg = _epg_enabled() if stype == "live" else False
     wm = WatchedMovies(addon, profile_num=pnum) if stype == "movie" else None
     we = WatchedEpisodes(addon, profile_num=pnum) if stype == "series" else None
+    zap_entries = []
+    if stype == "live":
+        for item in streams:
+            if stations is not None:
+                chosen, _rank, z_alts = _station_choice(item)
+                z_title = item["name"]
+            else:
+                chosen, z_alts, z_title = item, [], _neat(item.get("name", ""))
+            zap_entries.append(
+                {
+                    "url": IPTV.build_xtream_stream_url(url, user, pwd, chosen, "live"),
+                    "name": chosen.get("name", ""),
+                    "title": z_title,
+                    "icon": chosen.get("stream_icon", ""),
+                    "epg": chosen.get("epg_channel_id") or "",
+                    "alts": ",".join(z_alts),
+                    "profile_num": pnum,
+                }
+            )
+        _save_zap_list(zap_entries)
     for s in page_streams:
+        station, alts, badge = None, [], ""
+        if stype == "live" and stations is not None:
+            station = s
+            s, q_rank, alts = _station_choice(station)
+            badge = channels.quality_label(q_rank)
         name = s.get("name", "Unknown")
         if stype == "live":
             sid = str(s.get("stream_id", ""))
             epg_id = s.get("epg_channel_id") or sid
             play_url = IPTV.build_xtream_stream_url(url, user, pwd, s, "live")
             plot, display_name, current_title = (
-                _make_epg_info(epg, epg_id, name) if show_epg else ("", name, "")
+                _make_epg_info(epg, epg_id, name) if show_epg else ("", _neat(name), "")
             )
+            if badge:
+                display_name = f"{display_name}  [COLOR FF8F9BB3]{badge}[/COLOR]"
             li = xbmcgui.ListItem(label=display_name)
             info_tag = li.getVideoInfoTag()
             info_tag.setMediaType("video")
@@ -7223,16 +7274,13 @@ def xtream_streams(stype, cat_id, page=1, adult="0", profile_num=None):
                 catchup_source,
                 catchup_days,
             )
+            q = _build_live_q(
+                play_url, name, current_title or (station["name"] if station else _neat(name)),
+                s.get("stream_icon", ""), pnum, epg_id, alts,
+            )
+            q["plot"] = plot
+            ctx.extend(_live_ctx_extra(station, name, epg_id, pnum, s.get("stream_icon", ""), dict(q, plot="")))
             li.addContextMenuItems(ctx)
-            q = {
-                "mode": "play_stream",
-                "url": play_url,
-                "name": name,
-                "title": current_title or name,
-                "plot": plot,
-                "icon": s.get("stream_icon", ""),
-                "profile_num": pnum,
-            }
             xbmcplugin.addDirectoryItem(
                 handle=addon_handle, url=build_url(q), listitem=li, isFolder=False
             )
@@ -9794,12 +9842,13 @@ def _prompt_load_profiles_after_restore():
         _log("No profiles selected for loading after restore")
 
 
-def _make_epg_info(epg, channel_id, channel_name):
+def _make_epg_info(epg, channel_id, channel_name, display=None):
+    shown = display or _neat(channel_name)
     if not _epg_enabled():
-        return "", channel_name, ""
+        return "", shown, ""
     matched_id = epg._find_channel_id(channel_id, channel_name)
     if not matched_id:
-        return "", channel_name, ""
+        return "", shown, ""
     now = time.time()
     upcoming = []
     current_title = ""
@@ -9840,11 +9889,11 @@ def _make_epg_info(epg, channel_id, channel_name):
             clean_desc = current_desc.replace("\n", " ").replace("\r", " ").strip()
             if len(clean_desc) > 150:
                 clean_desc = clean_desc[:147] + "..."
-            display_name = f"[B]{channel_name}[/B]  -  {current_title}: {clean_desc}"
+            display_name = f"[B]{shown}[/B]  -  {current_title}: {clean_desc}"
         else:
-            display_name = f"[B]{channel_name}[/B]  -  {current_title}"
+            display_name = f"[B]{shown}[/B]  -  {current_title}"
     else:
-        display_name = f"[B]{channel_name}[/B]"
+        display_name = f"[B]{shown}[/B]"
     plot_lines = []
     for idx, prog in enumerate(upcoming):
         t = _parse_xmltv_time(prog["start"])
@@ -9942,6 +9991,8 @@ _BACKUP_ALLOWED_PREFIXES = (
     "hidden_subcats_",
     "hidden_items_",
     "category_prefs.json",
+    "guide_map.json",
+    "sports_teams.json",
     "watch_history_",
     "resume_points_",
 )
@@ -10528,6 +10579,7 @@ SYNC_ZIP = "cleariptv-sync.zip"
 SYNC_STAMP = "cleariptv-sync.json"
 _SYNC_LOCAL_STAMP = "sync_last_applied.txt"
 _SYNC_SKIP_SETTINGS = {
+    "channel_quality",  # each TV picks its own picture quality
     "sync_folder",
     "sync_auto",
     "share_watched",
@@ -11297,6 +11349,526 @@ def continue_watching_menu():
 
 # Note: EPG cache can be cleared via Settings → EPG and guide → Clear EPG database
 
+# ---------------------------------------------------------------------------
+# ClearIPTV live extras: stations (SD/HD/FHD merged), tidy names, quality
+# choice, channel up/down, now/next banner, guide choice and check,
+# programme reminders and the sports finder.
+# ---------------------------------------------------------------------------
+_QUALITY_PREF = {"Best available": 0, "4K": 4, "FHD": 3, "HD": 2, "SD": 1}
+
+
+def _neat(name):
+    if addon.getSetting("neat_channel_names").lower() == "false":
+        return name
+    try:
+        return channels.pretty_name(name) or name
+    except Exception:
+        return name
+
+
+def _merge_on():
+    return addon.getSetting("merge_channels").lower() != "false"
+
+
+def _quality_pref():
+    return _QUALITY_PREF.get(addon.getSetting("channel_quality") or "Best available", 0)
+
+
+def _profile_file(name):
+    return os.path.join(xbmcvfs.translatePath(addon.getAddonInfo("profile")), name)
+
+
+def _read_json_file(name, default):
+    try:
+        with open(_profile_file(name), "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def _write_json_file(name, data):
+    path = _profile_file(name)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+_STATION_PREFS = None
+
+
+def _station_prefs():
+    """Quality chosen for single stations on this TV ('Always use HD here')."""
+    global _STATION_PREFS
+    if _STATION_PREFS is None:
+        _STATION_PREFS = _read_json_file("station_quality.json", {})
+    return _STATION_PREFS
+
+
+def _station_choice(station):
+    """(chosen stream, quality rank, other stream ids best-first)."""
+    variants = station["variants"]
+    pref = _station_prefs().get(station["key"], _quality_pref())
+    idx = channels.pick_variant(variants, pref)
+    rank, chosen = variants[idx]
+    alts = [str(v[1].get("stream_id", "")) for i, v in enumerate(variants) if i != idx and v[1].get("stream_id")]
+    return chosen, rank, alts
+
+
+def _live_ctx_extra(station, raw_name, epg_id, pnum, icon, play_q):
+    """Long-press entries added to every live channel."""
+    items = []
+    if station and len(station["variants"]) > 1:
+        data = json.dumps(
+            {
+                "key": station["key"],
+                "name": station["name"],
+                "v": [[r, str(s.get("stream_id", "")), s.get("name", "")] for r, s in station["variants"]],
+                "icon": icon,
+                "epg": epg_id,
+                "pnum": pnum,
+            }
+        )
+        items.append(("Choose quality (SD / HD / FHD)", f"RunPlugin({build_url({'mode': 'choose_quality', 'data': data})})"))
+    items.append(
+        (
+            "What's on later / set reminders",
+            f"Container.Update({build_url({'mode': 'whats_on_later', 'name': raw_name, 'epg': epg_id, 'pnum': pnum, 'play': json.dumps(play_q)})})",
+        )
+    )
+    items.append(("Choose guide for this channel", f"RunPlugin({build_url({'mode': 'guide_choose', 'name': raw_name, 'pnum': pnum})})"))
+    return items
+
+
+def _stream_id_of(url):
+    path = (url or "").split("|")[0].split("?")[0].rstrip("/")
+    return path.rsplit("/", 1)[-1].split(".")[0]
+
+
+def _build_live_q(play_url, raw_name, title, icon, pnum, epg_id="", alts=None):
+    q = {
+        "mode": "play_stream",
+        "url": play_url,
+        "name": raw_name,
+        "title": title,
+        "icon": icon,
+        "profile_num": pnum,
+        "epg": epg_id,
+    }
+    if alts:
+        q["alts"] = ",".join(alts)
+    return q
+
+
+def _save_zap_list(entries):
+    """Channel order for channel up/down: the list you last opened."""
+    try:
+        _write_json_file("zap_list.json", entries)
+    except Exception as e:
+        _log(f"Zap list save warning: {e}")
+
+
+def _next_alt_url():
+    """Play link for the next copy of this station, or None."""
+    alts = [a for a in (args.get("alts", [""])[0] or "").split(",") if a]
+    if not alts:
+        return None
+    try:
+        pnum = int(args.get("profile_num", [pm.active])[0])
+    except (TypeError, ValueError):
+        pnum = pm.active
+    creds = _get_credentials_for_profile(pnum)
+    url = IPTV.build_xtream_stream_url(
+        creds.get("xtream_url", ""), creds.get("xtream_username", ""), creds.get("xtream_password", ""),
+        {"stream_id": alts[0]}, "live",
+    )
+    if not url:
+        return None
+    q = {k: v[0] for k, v in args.items() if k not in ("rc", "plot", "alts", "url")}
+    q["url"] = url
+    if alts[1:]:
+        q["alts"] = ",".join(alts[1:])
+    return build_url(q)
+
+
+def choose_quality(data_json):
+    try:
+        data = json.loads(data_json)
+    except ValueError:
+        return
+    variants = data.get("v") or []
+    labels, actions = [], []
+    for rank, sid, _raw in variants:
+        labels.append(f"Watch in {channels.quality_label(rank) or 'standard quality'}")
+        actions.append(("play", rank, sid))
+    prefs = _station_prefs()
+    for rank, sid, _raw in variants:
+        q = channels.quality_label(rank) or "standard quality"
+        labels.append(f"Always use {q} for this channel on this TV")
+        actions.append(("always", rank, sid))
+    if data["key"] in prefs:
+        labels.append("Back to the TV's normal quality")
+        actions.append(("reset", 0, ""))
+    choice = xbmcgui.Dialog().select(data.get("name", ""), labels)
+    if choice < 0:
+        return
+    kind, rank, sid = actions[choice]
+    if kind == "always":
+        prefs[data["key"]] = rank or 2
+        _write_json_file("station_quality.json", prefs)
+    elif kind == "reset":
+        prefs.pop(data["key"], None)
+        _write_json_file("station_quality.json", prefs)
+        xbmc.executebuiltin("Container.Refresh")
+        return
+    pnum = data.get("pnum") or pm.active
+    creds = _get_credentials_for_profile(pnum)
+    url = IPTV.build_xtream_stream_url(
+        creds.get("xtream_url", ""), creds.get("xtream_username", ""), creds.get("xtream_password", ""),
+        {"stream_id": sid}, "live",
+    )
+    raw = next((v[2] for v in variants if v[1] == sid), data.get("name", ""))
+    alts = [v[1] for v in variants if v[1] != sid]
+    xbmc.executebuiltin(
+        f"PlayMedia({build_url(_build_live_q(url, raw, data.get('name', raw), data.get('icon', ''), pnum, data.get('epg', ''), alts))})"
+    )
+    if kind == "always":
+        xbmc.executebuiltin("Container.Refresh")
+
+
+def _now_next(raw_name, epg_id, pnum):
+    """('Now: X (until 21:00)', 'Next: 21:00 Y') from the guide, or ('', '')."""
+    try:
+        epg = EPG(addon, profile_num=pnum)
+        epg.load_now()
+        cid = epg._find_channel_id(epg_id, raw_name)
+        if not cid:
+            return "", ""
+        now = time.time()
+        cur = nxt = None
+        for p in epg.programs.get(cid, []):
+            start = epg._apply_offset(_parse_xmltv_time(p["start"]))
+            stop = epg._apply_offset(_parse_xmltv_time(p["stop"]))
+            if start <= now < stop:
+                cur = (p, stop)
+            elif start > now and nxt is None:
+                nxt = (p, start)
+                if cur:
+                    break
+        now_txt = f"Now: {cur[0]['title']} (until {time.strftime('%H:%M', time.localtime(cur[1]))})" if cur else ""
+        next_txt = f"Next: {time.strftime('%H:%M', time.localtime(nxt[1]))} {nxt[0]['title']}" if nxt else ""
+        return now_txt, next_txt
+    except Exception as e:
+        _log(f"Now/next lookup failed: {e}")
+        return "", ""
+
+
+def _show_banner_when_playing(title, raw_name, epg_id, pnum, icon):
+    if addon.getSetting("now_next_banner").lower() == "false":
+        return
+
+    def _worker():
+        player, monitor = xbmc.Player(), xbmc.Monitor()
+        for _ in range(40):
+            if monitor.waitForAbort(0.5):
+                return
+            try:
+                if player.isPlaying() and player.getTime() > 0:
+                    break
+            except Exception:
+                pass
+        else:
+            return
+        now_txt, next_txt = _now_next(raw_name, epg_id, pnum)
+        text = "  ·  ".join(t for t in (now_txt, next_txt) if t) or "Live"
+        xbmcgui.Dialog().notification(title, text, icon or addon.getAddonInfo("icon"), 6000, False)
+
+    t = threading.Thread(target=_worker)
+    t.daemon = True
+    t.start()
+
+
+def zap(direction):
+    """Channel up/down while watching. Anything else playing (a film):
+    the buttons keep their usual next/previous meaning."""
+    player = xbmc.Player()
+    try:
+        playing = player.getPlayingFile() if player.isPlaying() else ""
+    except RuntimeError:
+        playing = ""
+    current = xbmcgui.Window(10000).getProperty("cleariptv.zap_url")
+    if not playing or not current or _stream_id_of(playing) != _stream_id_of(current):
+        xbmc.executebuiltin("PlayerControl(Next)" if direction == "next" else "PlayerControl(Previous)")
+        return
+    entries = _read_json_file("zap_list.json", [])
+    if not entries:
+        return
+    sid = _stream_id_of(current)
+    idx = next(
+        (i for i, e in enumerate(entries) if _stream_id_of(e.get("url")) == sid or sid in (e.get("alts") or "").split(",")),
+        None,
+    )
+    if idx is None:
+        return
+    idx = (idx + (1 if direction == "next" else -1)) % len(entries)
+    entry = entries[idx]
+    q = {k: v for k, v in entry.items() if v not in (None, "")}
+    q["mode"] = "play_stream"
+    xbmc.executebuiltin(f"PlayMedia({build_url(q)})")
+
+
+# ---- guide choice and guide check ----
+def guide_choose(raw_name, pnum):
+    epg = EPG(addon, profile_num=pnum)
+    epg.load()
+    entries = epg.guide_channels()
+    if not entries:
+        xbmcgui.Dialog().ok("ClearIPTV", "The TV guide hasn't loaded yet. Try again in a minute.")
+        return
+    neat = _neat(raw_name)
+    typed = xbmcgui.Dialog().input(f"Guide for {neat}: type part of its name", neat.split(" +")[0])
+    if typed is None:
+        return
+    pattern = sports.term_pattern(typed) if typed.strip() else None
+    words = [w.lower() for w in typed.split() if w]
+    found = [
+        (cid, name) for cid, name in entries
+        if not words or all(w in name.lower() or w in cid.lower() for w in words) or (pattern and pattern.search(name))
+    ][:300]
+    labels = ["No guide for this channel"] + [f"{name}  [COLOR FF8F9BB3]{cid}[/COLOR]" for cid, name in found]
+    if epg.guide_map().get(channels.station_key(raw_name)):
+        labels.insert(1, "Match it automatically again")
+    choice = xbmcgui.Dialog().select(f"Guide for {neat}", labels)
+    if choice < 0:
+        return
+    label = labels[choice]
+    if label == "Match it automatically again":
+        epg.set_guide_for(raw_name, "")
+    elif choice == 0:
+        epg.set_guide_for(raw_name, "__none__")
+    else:
+        offset = 2 if labels[1] == "Match it automatically again" else 1
+        epg.set_guide_for(raw_name, found[choice - offset][0])
+    xbmc.executebuiltin("Container.Refresh")
+
+
+def guide_check():
+    pnum = pm.active
+    creds = _get_credentials_for_profile(pnum)
+    url, user, pwd = creds.get("xtream_url", ""), creds.get("xtream_username", ""), creds.get("xtream_password", "")
+    if not url:
+        xbmcgui.Dialog().ok("ClearIPTV", "The guide check works with Xtream logins.")
+        return
+    progress = xbmcgui.DialogProgress()
+    progress.create("ClearIPTV", "Checking each channel against the TV guide...")
+    try:
+        streams = _drop_hidden_streams(_get_cached_xtream_streams(url, user, pwd, "live") or [], "live")
+        epg = EPG(addon, profile_num=pnum)
+        epg.load()
+        stations = channels.merge_streams(streams)
+        missing = []
+        for i, st in enumerate(stations):
+            if progress.iscanceled():
+                return
+            if i % 50 == 0:
+                progress.update(int(i * 100 / max(1, len(stations))))
+            if not any(
+                epg._find_channel_id(s.get("epg_channel_id") or "", s.get("name", "")) for _r, s in st["variants"]
+            ):
+                missing.append(st["name"])
+    finally:
+        progress.close()
+    text = (
+        f"{len(stations) - len(missing)} of {len(stations)} channels have guide information.\n\n"
+        + ("Channels with no programmes (long-press one > Choose guide for this channel):\n\n" + "\n".join(sorted(missing)) if missing else "Every channel has guide information.")
+    )
+    xbmcgui.Dialog().textviewer("Guide check", text)
+
+
+# ---- programme reminders ----
+def _reminder_store():
+    folder = (addon.getSetting("sync_folder") or "").strip()
+    return reminders.Store(xbmcvfs.translatePath(addon.getAddonInfo("profile")), _sync_dir() if folder else "", xbmcvfs)
+
+
+def toggle_reminder(rid_json):
+    try:
+        r = json.loads(rid_json)
+    except ValueError:
+        return
+    store = _reminder_store()
+    rid = reminders.make_id(r["station"], r["start"])
+    current = reminders.active(store.load()).get(rid)
+    if current:
+        store.change(rid, dict(current, deleted=True))
+        xbmcgui.Dialog().notification("ClearIPTV", f"Reminder cancelled: {r['title']}", addon.getAddonInfo("icon"), 3000)
+    else:
+        store.change(rid, {k: r[k] for k in ("title", "channel", "start", "stop", "play") if k in r})
+        when = time.strftime("%a %H:%M", time.localtime(r["start"]))
+        xbmcgui.Dialog().notification("ClearIPTV", f"Reminder set: {r['title']}, {when}", addon.getAddonInfo("icon"), 3000)
+    xbmc.executebuiltin("Container.Refresh")
+
+
+def _programme_item(start, stop, prog, channel_title, play_q, station_key, reminded, show_channel=True):
+    now = time.time()
+    on_now = start <= now < stop
+    when = "[COLOR FF7FE0A0]On now[/COLOR]" if on_now else time.strftime("%a %d %b %H:%M", time.localtime(start))
+    label = f"{when}   {prog.get('title', '')}"
+    if show_channel:
+        label += f"  [COLOR FF8F9BB3]· {channel_title}[/COLOR]"
+    if reminded:
+        label += "  [COLOR FFFFC857]• Reminder set[/COLOR]"
+    li = xbmcgui.ListItem(label=label)
+    tag = li.getVideoInfoTag()
+    tag.setTitle(prog.get("title", ""))
+    tag.setPlot(f"{channel_title}\n{time.strftime('%A %d %B, %H:%M', time.localtime(start))} - {time.strftime('%H:%M', time.localtime(stop))}\n\n{prog.get('desc') or ''}")
+    if prog.get("icon") or play_q.get("icon"):
+        li.setArt({"icon": prog.get("icon") or play_q.get("icon"), "thumb": prog.get("icon") or play_q.get("icon")})
+    rem = json.dumps({"station": station_key, "start": int(start), "stop": int(stop), "title": prog.get("title", ""), "channel": channel_title, "play": play_q})
+    watch_url = build_url(play_q)
+    remind_url = build_url({"mode": "toggle_reminder", "r": rem})
+    li.addContextMenuItems([
+        ("Watch this channel now", f"PlayMedia({watch_url})"),
+        ("Cancel reminder" if reminded else "Remind me when it starts", f"RunPlugin({remind_url})"),
+    ])
+    if on_now:
+        li.setProperty("IsPlayable", "false")
+        return watch_url.replace("plugin://", "plugin://", 1), li, False, True
+    return remind_url, li, False, False
+
+
+def _add_programme(start, stop, prog, channel_title, play_q, station_key, reminded, show_channel=True):
+    url, li, folder, playable = _programme_item(start, stop, prog, channel_title, play_q, station_key, reminded, show_channel)
+    if playable:
+        # On now: selecting it plays the channel
+        url = build_url(dict(play_q, mode="play_from_list"))
+    xbmcplugin.addDirectoryItem(addon_handle, url, li, isFolder=False)
+
+
+def whats_on_later(raw_name, epg_id, pnum, play_json):
+    try:
+        play_q = json.loads(play_json)
+    except ValueError:
+        play_q = {}
+    epg = EPG(addon, profile_num=pnum)
+    epg.load()
+    cid = epg._find_channel_id(epg_id, raw_name)
+    xbmcplugin.setContent(addon_handle, "videos")
+    if not cid:
+        li = xbmcgui.ListItem(label="No guide for this channel. Long-press it > Choose guide for this channel.")
+        xbmcplugin.addDirectoryItem(addon_handle, "", li, isFolder=False)
+        xbmcplugin.endOfDirectory(addon_handle)
+        return
+    active = reminders.active(_reminder_store().load())
+    key = channels.station_key(raw_name)
+    now = time.time()
+    for p in epg.programs.get(cid, []):
+        start = epg._apply_offset(_parse_xmltv_time(p["start"]))
+        stop = epg._apply_offset(_parse_xmltv_time(p["stop"]))
+        if stop <= now:
+            continue
+        _add_programme(start, stop, p, _neat(raw_name), play_q, key, reminders.make_id(key, start) in active, show_channel=False)
+    xbmcplugin.endOfDirectory(addon_handle)
+
+
+def programme_reminders():
+    store = _reminder_store()
+    items = sorted(reminders.active(store.load()).items(), key=lambda kv: kv[1].get("start", 0))
+    xbmcplugin.setContent(addon_handle, "videos")
+    if not items:
+        li = xbmcgui.ListItem(label="No reminders. Long-press a channel > What's on later, or use the Sports finder.")
+        xbmcplugin.addDirectoryItem(addon_handle, "", li, isFolder=False)
+    for rid, r in items:
+        station = rid.split("|", 1)[0]
+        prog = {"title": r.get("title", "")}
+        _add_programme(r.get("start", 0), r.get("stop", 0), prog, r.get("channel", ""), r.get("play") or {}, station, True)
+    xbmcplugin.endOfDirectory(addon_handle)
+
+
+# ---- sports finder ----
+def _playable_guide_map(pnum, epg):
+    """{guide id: (station title, play link, station key)} for this profile's channels."""
+    creds = _get_credentials_for_profile(pnum)
+    url, user, pwd = creds.get("xtream_url", ""), creds.get("xtream_username", ""), creds.get("xtream_password", "")
+    if not url:
+        return {}
+    streams = _drop_hidden_streams(_get_cached_xtream_streams(url, user, pwd, "live") or [], "live")
+    out = {}
+    for st in channels.merge_streams(streams):
+        chosen, _rank, alts = _station_choice(st)
+        cid = None
+        for _r, s in st["variants"]:
+            cid = epg._find_channel_id(s.get("epg_channel_id") or "", s.get("name", ""))
+            if cid:
+                break
+        if not cid or cid in out:
+            continue
+        play_url = IPTV.build_xtream_stream_url(url, user, pwd, chosen, "live")
+        q = _build_live_q(play_url, chosen.get("name", ""), st["name"], chosen.get("stream_icon", ""), pnum, chosen.get("epg_channel_id") or "", alts)
+        out[cid] = (st["name"], q, st["key"])
+    return out
+
+
+def sports_finder():
+    teams = _read_json_file("sports_teams.json", [])
+    li = xbmcgui.ListItem(label="[COLOR yellow]Search for a team or event[/COLOR]")
+    li.setArt({"icon": "DefaultAddonsSearch.png"})
+    xbmcplugin.addDirectoryItem(addon_handle, build_url({"mode": "sports_search"}), li, isFolder=True)
+    if teams:
+        li = xbmcgui.ListItem(label="[COLOR yellow]All my teams[/COLOR]")
+        xbmcplugin.addDirectoryItem(addon_handle, build_url({"mode": "sports_results", "term": "|".join(teams)}), li, isFolder=True)
+    for team in teams:
+        li = xbmcgui.ListItem(label=team)
+        li.addContextMenuItems([("Remove from my teams", f"RunPlugin({build_url({'mode': 'sports_team', 'op': 'remove', 'term': team})})")])
+        xbmcplugin.addDirectoryItem(addon_handle, build_url({"mode": "sports_results", "term": team}), li, isFolder=True)
+    xbmcplugin.endOfDirectory(addon_handle)
+
+
+def sports_team(op, term):
+    teams = _read_json_file("sports_teams.json", [])
+    if op == "add" and term and term not in teams:
+        teams.append(term)
+    elif op == "remove":
+        teams = [t for t in teams if t != term]
+    _write_json_file("sports_teams.json", teams)
+    xbmc.executebuiltin("Container.Refresh")
+
+
+def sports_search():
+    term = xbmcgui.Dialog().input("Team or event (e.g. Celtic, Six Nations, F1)")
+    if not term or not term.strip():
+        xbmcplugin.endOfDirectory(addon_handle, succeeded=False)
+        return
+    sports_results(term.strip(), offer_save=True)
+
+
+def sports_results(term, offer_save=False):
+    pnum = pm.active
+    epg = EPG(addon, profile_num=pnum)
+    epg.load()
+    playable = _playable_guide_map(pnum, epg)
+    xbmcplugin.setContent(addon_handle, "videos")
+    now = time.time()
+    terms = [t for t in term.split("|") if t]
+    hits = []
+    for t in terms:
+        hits += sports.find(epg.programs, t, now - epg.offset_hours * 3600, _parse_xmltv_time, playable=playable)
+    offset = epg.offset_hours * 3600
+    hits = sorted({(int(h[0]), h[2]): h for h in hits}.values(), key=lambda h: h[0])
+    if offer_save and term not in _read_json_file("sports_teams.json", []):
+        li = xbmcgui.ListItem(label=f"[COLOR yellow]Add '{term}' to my teams[/COLOR]")
+        xbmcplugin.addDirectoryItem(addon_handle, build_url({"mode": "sports_team", "op": "add", "term": term}), li, isFolder=False)
+    if not hits:
+        li = xbmcgui.ListItem(label=f"Nothing coming up for '{term}' in the TV guide")
+        xbmcplugin.addDirectoryItem(addon_handle, "", li, isFolder=False)
+    active = reminders.active(_reminder_store().load())
+    for start, stop, cid, prog in hits:
+        start, stop = start + offset, stop + offset
+        title, play_q, key = playable[cid]
+        _add_programme(start, stop, prog, title, play_q, key, reminders.make_id(key, start) in active)
+    xbmcplugin.endOfDirectory(addon_handle)
+
+
 mode = args.get("mode", [None])[0]
 
 if mode is None:
@@ -11887,6 +12459,38 @@ elif mode == "play_last_channel":
         play_last_channel(0)
 elif mode == "choose_hidden_prefixes":
     choose_hidden_prefixes()
+elif mode == "choose_quality":
+    choose_quality(args.get("data", ["{}"])[0])
+elif mode == "zap":
+    zap(args.get("dir", ["next"])[0])
+elif mode == "guide_choose":
+    guide_choose(args.get("name", [""])[0], args.get("pnum", [pm.active])[0] or pm.active)
+elif mode == "guide_check":
+    guide_check()
+elif mode == "guide_map_reset":
+    try:
+        os.remove(_profile_file("guide_map.json"))
+    except OSError:
+        pass
+    xbmcgui.Dialog().notification("ClearIPTV", "Guides chosen by hand forgotten", addon.getAddonInfo("icon"), 3000)
+elif mode == "whats_on_later":
+    whats_on_later(args.get("name", [""])[0], args.get("epg", [""])[0], args.get("pnum", [pm.active])[0] or pm.active, args.get("play", ["{}"])[0])
+elif mode == "toggle_reminder":
+    toggle_reminder(args.get("r", ["{}"])[0])
+elif mode == "programme_reminders":
+    programme_reminders()
+elif mode == "play_from_list":
+    q = {k: v[0] for k, v in args.items() if k != "mode"}
+    q["mode"] = "play_stream"
+    xbmc.executebuiltin(f"PlayMedia({build_url(q)})")
+elif mode == "sports_finder":
+    sports_finder()
+elif mode == "sports_search":
+    sports_search()
+elif mode == "sports_results":
+    sports_results(args.get("term", [""])[0])
+elif mode == "sports_team":
+    sports_team(args.get("op", [""])[0], args.get("term", [""])[0])
 elif mode == "timeshift_guard_reset":
     import timeshift_guard
 

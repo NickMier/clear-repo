@@ -48,6 +48,12 @@ class Menus:
                 description=g.get_language_string(30939),
                 menu_item=g.create_icon_dict("movies_progress", g.ICONS_PATH),
             )
+        g.add_directory_item(
+            g.get_language_string(31253),
+            action='clearCollections',
+            description=g.get_language_string(31254),
+            menu_item=g.create_icon_dict("movies_collected", g.ICONS_PATH),
+        )
         if clear_features._setting_on("clear.showCalendar"):
             g.add_directory_item(
                 g.get_language_string(31030),

@@ -136,6 +136,20 @@ class Sources:
             self._handle_pre_scrape_modifiers()
             self._get_imdb_info()
 
+            # A copy in your Radarr/Sonarr library plays first: no scraping
+            if not overwrite_torrent_cache:
+                try:
+                    from resources.lib.modules import clear_arr
+
+                    nas = clear_arr.nas_source(self.item_information)
+                except Exception as e:
+                    g.log(f"NAS check failed: {e}", "warning")
+                    nas = None
+                if nas:
+                    g.log(f"Playing the NAS copy: {nas['release_title']}", "info")
+                    monkey_requests.allow_provider_requests = False
+                    return [], [nas], self.item_information
+
             if overwrite_torrent_cache:
                 self._clear_local_torrent_results()
             else:

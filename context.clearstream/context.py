@@ -48,6 +48,26 @@ def context(argv):
         from resources.lib.action.plugin import FamilyWatchlist
 
         FamilyWatchlist().execute()
+    elif arg == "trailer":
+        import xbmc
+
+        trailer = sys.listitem.getVideoInfoTag().getTrailer() if hasattr(sys, "listitem") else ""
+        if not trailer:
+            trailer = xbmc.getInfoLabel("ListItem.Trailer")
+        if trailer:
+            xbmc.executebuiltin(f"PlayMedia({trailer})")
+    elif arg == "collection":
+        from resources.lib.action.plugin import FilmCollection
+
+        FilmCollection().execute()
+    elif arg == "radarr":
+        from resources.lib.action.plugin import AddToRadarr
+
+        AddToRadarr().execute()
+    elif arg == "sonarr":
+        from resources.lib.action.plugin import AddToSonarr
+
+        AddToSonarr().execute()
     elif arg == "browseShow":
         from resources.lib.action.window import BrowseShow
 

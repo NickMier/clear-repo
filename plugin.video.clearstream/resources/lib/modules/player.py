@@ -329,6 +329,13 @@ class SerenPlayer(xbmc.Player):
 
             clear_more.note_episode_start()
 
+        try:
+            from resources.lib.modules import clear_subs
+
+            clear_subs.start(self.item_information)
+        except Exception as e:
+            g.log(f"Forced subtitles not started: {e}", "warning")
+
         if self.smart_playlists and self.mediatype == "episode":
             if g.PLAYLIST.size() == 1 and not self.smart_module.is_season_final():
                 self.smart_module.build_playlist()

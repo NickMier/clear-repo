@@ -71,3 +71,19 @@ msgstr "Mark as watched"
 msgctxt "#30013"
 msgid "Mark as unwatched"
 msgstr "Mark as unwatched"
+
+msgctxt "#30014"
+msgid "Watch trailer"
+msgstr "Watch trailer"
+
+msgctxt "#30015"
+msgid "Films in this series"
+msgstr "Films in this series"
+
+msgctxt "#30016"
+msgid "Add to Radarr"
+msgstr "Add to Radarr"
+
+msgctxt "#30017"
+msgid "Add to Sonarr"
+msgstr "Add to Sonarr"

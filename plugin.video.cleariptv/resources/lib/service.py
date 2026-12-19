@@ -5,15 +5,19 @@
 - Keeps watched status in step with other devices (if sharing is on).
 - Spots channels that crash Kodi's FFmpeg Direct player (pause/rewind) and
   plays those without pause from then on.
+- Channel up / down buttons change channel while watching live TV.
+- Asks when a programme you set a reminder for is starting.
 """
 import json
 import os
+import time
 
 import xbmc
 import xbmcaddon
 import xbmcgui
 import xbmcvfs
 
+import reminders
 import timeshift_guard
 import watched_sync
 
@@ -98,19 +102,117 @@ def _check_last_crash():
     xbmcgui.Dialog().notification("ClearIPTV", msg, addon.getAddonInfo("icon"), 10000)
 
 
+KEYMAP = "special://profile/keymaps/cleariptv_zap.xml"
+_ZAP = "RunPlugin(plugin://plugin.video.cleariptv/?mode=zap&amp;dir={})"
+KEYMAP_XML = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!-- ClearIPTV: channel up / down change channel while watching live TV.
+     For films and anything else they keep their usual next / previous meaning.
+     Switch off in ClearIPTV settings > Live TV. -->
+<keymap>
+  <FullscreenVideo>
+    <keyboard>
+      <pageup>{_ZAP.format("next")}</pageup>
+      <pagedown>{_ZAP.format("prev")}</pagedown>
+    </keyboard>
+    <remote>
+      <channelplus>{_ZAP.format("next")}</channelplus>
+      <channelminus>{_ZAP.format("prev")}</channelminus>
+      <pageplus>{_ZAP.format("next")}</pageplus>
+      <pageminus>{_ZAP.format("prev")}</pageminus>
+    </remote>
+  </FullscreenVideo>
+</keymap>
+"""
+
+
+def _apply_keymap():
+    addon = xbmcaddon.Addon(ADDON_ID)
+    want = addon.getSetting("zap_buttons").lower() != "false"
+    path = xbmcvfs.translatePath(KEYMAP)
+    have = os.path.exists(path)
+    current = ""
+    if have:
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                current = f.read()
+        except OSError:
+            current = ""
+    if want and current != KEYMAP_XML:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(KEYMAP_XML)
+        xbmc.executebuiltin("Action(reloadkeymaps)")
+    elif not want and have:
+        os.remove(path)
+        xbmc.executebuiltin("Action(reloadkeymaps)")
+
+
+def _sync_dir(addon):
+    folder = (addon.getSetting("sync_folder") or "").strip()
+    if not folder:
+        return ""
+    if "://" in folder:
+        return folder.rstrip("/") + "/cleariptv/"
+    return os.path.join(folder, "cleariptv") + os.sep
+
+
+def _check_reminders(with_shared):
+    addon = xbmcaddon.Addon(ADDON_ID)
+    profile = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
+    store = reminders.Store(profile, _sync_dir(addon), xbmcvfs)
+    for rid, r in reminders.due(store.load(with_shared=with_shared), store.fired()):
+        store.mark_fired(rid)
+        title, channel = r.get("title", ""), r.get("channel", "")
+        if xbmcgui.Dialog().yesno(
+            "ClearIPTV",
+            f"{title} is starting on {channel}.[CR]Watch it now?",
+            nolabel="Not now",
+            yeslabel="Watch",
+            autoclose=45000,
+        ):
+            play = dict(r.get("play") or {})
+            if play.get("url"):
+                from urllib.parse import urlencode
+
+                play["mode"] = "play_stream"
+                xbmc.executebuiltin(f"PlayMedia(plugin://{ADDON_ID}/?{urlencode(play)})")
+
+
+class SettingsWatcher(xbmc.Monitor):
+    def onSettingsChanged(self):
+        try:
+            _apply_keymap()
+        except Exception as e:
+            xbmc.log(f"[ClearIPTV] Keymap update error: {e}", xbmc.LOGWARNING)
+
+
 def run():
-    monitor = xbmc.Monitor()
+    monitor = SettingsWatcher()
     try:
         _check_last_crash()
     except Exception as e:
         xbmc.log(f"[ClearIPTV] Crash check error: {e}", xbmc.LOGWARNING)
+    try:
+        _apply_keymap()
+    except Exception as e:
+        xbmc.log(f"[ClearIPTV] Keymap error: {e}", xbmc.LOGWARNING)
     player = GuardPlayer()  # noqa: F841 - keeps the callbacks alive
     _autoplay(monitor)
-    while not monitor.waitForAbort(WATCHED_SYNC_EVERY):
+    tick, last_sync, last_shared = 20, time.time(), 0
+    while not monitor.waitForAbort(tick):
+        now = time.time()
         try:
-            watched_sync.sync(xbmcaddon.Addon(ADDON_ID))
+            _check_reminders(with_shared=now - last_shared > 300)
+            if now - last_shared > 300:
+                last_shared = now
         except Exception as e:
-            xbmc.log(f"[ClearIPTV] Service watched sync error: {e}", xbmc.LOGWARNING)
+            xbmc.log(f"[ClearIPTV] Reminder check error: {e}", xbmc.LOGWARNING)
+        if now - last_sync >= WATCHED_SYNC_EVERY:
+            last_sync = now
+            try:
+                watched_sync.sync(xbmcaddon.Addon(ADDON_ID))
+            except Exception as e:
+                xbmc.log(f"[ClearIPTV] Service watched sync error: {e}", xbmc.LOGWARNING)
 
 
 if __name__ == "__main__":

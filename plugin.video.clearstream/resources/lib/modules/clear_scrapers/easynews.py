@@ -84,11 +84,15 @@ def parse_results(results, titles, markers, auth):
                 "url": f"{down_url}{path}|Authorization={quote(auth)}",
                 "size": size_mb,
                 "provider_name_override": "EASYNEWS",
-                "debrid_provider": "Easynews",
+                "clear_direct": True,
             })
         except (KeyError, TypeError):
             continue
     return found
+
+
+def resolve(url):
+    return url
 
 
 def search(query, safe=True):

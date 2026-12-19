@@ -31,6 +31,15 @@ class ListBuilder:
         self.show_next_episode = str(g.get_setting("clear.showNextEpisode")).lower() != "false"
         self.scores_in_plot = str(g.get_setting("clear.infoScores")).lower() != "false"
         self.next_episodes = {}
+        self.nas_library = None
+        if str(g.get_setting("clear.arr.badge")).lower() != "false":
+            try:
+                from resources.lib.modules import clear_arr
+
+                if clear_arr.configured("radarr") or clear_arr.configured("sonarr"):
+                    self.nas_library = clear_arr.library()
+            except Exception:
+                self.nas_library = None
 
     def season_list_builder(self, show_id, **params):
         """
@@ -258,6 +267,12 @@ class ListBuilder:
 
         if self.list_rating and item["info"].get("mediatype") in ("movie", "tvshow"):
             name = self._append_rating(name, item["info"])
+
+        if self.nas_library and item["info"].get("mediatype") in ("movie", "tvshow"):
+            from resources.lib.modules import clear_arr
+
+            if clear_arr.on_nas(item["info"], self.nas_library):
+                name = f"{name}  [COLOR FF7FE0A0]{g.get_language_string(31230)}[/COLOR]"
 
         if self.scores_in_plot and item["info"].get("mediatype") in ("movie", "tvshow"):
             from resources.lib.modules import clear_more

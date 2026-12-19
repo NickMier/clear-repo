@@ -551,6 +551,14 @@ def service_tick(first=False):
     except Exception as e:
         _log(f"reminder check failed: {e}", "warning")
     try:
+        from resources.lib.modules import clear_arr
+
+        clear_arr.set_window_flags()
+        if clear_arr.configured("radarr") or clear_arr.configured("sonarr"):
+            clear_arr.refresh_library()
+    except Exception as e:
+        _log(f"Radarr/Sonarr refresh failed: {e}", "warning")
+    try:
         if xbmc.Player().isPlaying() and not first:
             if activity_enabled():
                 push()  # stay light while something is playing

@@ -68,3 +68,31 @@ class MarkWatched(ContextPluginAction):
 
 class MarkUnwatched(MarkWatched):
     watched = "0"
+
+
+class _ArgsAction(ContextPluginAction):
+    def handle_path(self):
+        args = {"action": self.action, "action_args": url_quoted_action_args(self.action_args)}
+        self.action_path = f"plugin://{SEREN_ADDON_ID}/?{urlencode(args, quote_via=quote)}"
+
+
+class AddToRadarr(_ArgsAction):
+    @property
+    def action(self):
+        return "clearRadarrAdd"
+
+
+class AddToSonarr(_ArgsAction):
+    @property
+    def action(self):
+        return "clearSonarrAdd"
+
+
+class FilmCollection(_ArgsAction):
+    @property
+    def action_type(self):
+        return "ActivateWindow(Videos,{path},return)"
+
+    @property
+    def action(self):
+        return "clearCollectionFor"

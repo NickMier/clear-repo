@@ -100,6 +100,41 @@ def dispatch(params):
 
         clear_tvs.test_all()
 
+    elif action == "clearCollections":
+        from resources.lib.modules import clear_collections
+
+        clear_collections.menu()
+
+    elif action == "clearCollection":
+        from resources.lib.modules import clear_collections
+
+        clear_collections.open_series(action_args)
+
+    elif action == "clearCollectionFor":
+        from resources.lib.modules import clear_collections
+
+        clear_collections.series_for(action_args)
+
+    elif action == "clearRadarrAdd":
+        from resources.lib.modules import clear_arr
+
+        clear_arr.add_from_args("radarr", action_args)
+
+    elif action == "clearSonarrAdd":
+        from resources.lib.modules import clear_arr
+
+        clear_arr.add_from_args("sonarr", action_args)
+
+    elif action == "clearArrTest":
+        from resources.lib.modules import clear_arr
+
+        clear_arr.test(params.get("app", "radarr"))
+
+    elif action == "clearSubsTest":
+        from resources.lib.modules import clear_subs
+
+        clear_subs.test_account()
+
     elif action == "clearNoop":
         pass
 
