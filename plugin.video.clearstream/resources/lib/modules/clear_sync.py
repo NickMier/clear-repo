@@ -506,7 +506,7 @@ def publish_setup(auto=False):
             "version": g.VERSION,
         }
         _remote_write_text(_setup_target(SETUP_STAMP), json.dumps(stamp))
-        _write_json(_local("clearsync_setup_applied.json"), dict(stamp, hash=settings_hash()))
+        _write_json(_local("clearsync_setup_applied.json"), dict(stamp, hash=settings_hash(), gaps_checked=True))
         if auto:
             _log("settings changed here: sent to the other TVs")
             xbmcgui.Dialog().notification(g.ADDON_NAME, g.get_language_string(31270), time=2500)
@@ -523,6 +523,54 @@ def publish_setup(auto=False):
             os.remove(tmp)
         except OSError:
             pass
+
+
+# Account sign-ins: if this TV has one and the shared setup doesn't, this TV
+# keeps it and adds it to the shared setup (whichever TV sent it last).
+_ACCOUNTS = {
+    "premiumize.": ("premiumize.token",),
+    "rd.": ("rd.auth", "rd.refresh"),
+    "alldebrid.": ("alldebrid.apikey",),
+    "omdb.": ("omdb.apikey",),
+    "fanart.": ("fanart.apikey",),
+    "tmdb.": ("tmdb.apikey",),
+    "tvdb.apikey": ("tvdb.apikey",),
+    "clear.easynews.": ("clear.easynews.pass",),
+    "clear.os.": ("clear.os.apikey",),
+    "clear.radarr.": ("clear.radarr.key",),
+    "clear.sonarr.": ("clear.sonarr.key",),
+}
+
+
+def _remote_settings():
+    """{id: value} of the shared setup's settings, or None."""
+    tmp = _local("clearstream-setup-peek.zip")
+    try:
+        if not xbmcvfs.copy(_setup_target(SETUP_ZIP), tmp):
+            return None
+        with zipfile.ZipFile(tmp, "r") as zf:
+            root = ET.fromstring(zf.read("settings.xml"))
+        return {el.get("id"): (el.text or "").strip() for el in root.iter("setting") if el.get("id")}
+    except Exception as e:
+        _log(f"couldn't read the shared settings: {e}", "warning")
+        return None
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
+def account_gaps(remote_values, local_get=None):
+    """Account groups (prefixes) signed in here but missing from the shared setup."""
+    local_get = local_get or (lambda k: g.get_setting(k))
+    gaps = set()
+    for prefix, keys in _ACCOUNTS.items():
+        here = any(str(local_get(k) or "").strip() for k in keys)
+        shared = any((remote_values or {}).get(k) for k in keys)
+        if here and not shared:
+            gaps.add(prefix)
+    return gaps
 
 
 def _remote_stamp():
@@ -551,15 +599,29 @@ def auto_setup():
         ):
             publish_setup(auto=True)  # this TV made the shared setup: send its current one
         else:
-            pull_setup(auto=True)  # new TV: take everything
+            # New (or just updated) TV: take everything, but keep any account
+            # sign-in the shared setup is missing, and add it for the others.
+            gaps = account_gaps(_remote_settings())
+            pull_setup(auto=True, keep=gaps, force=bool(gaps))
+            if gaps:
+                _log(f"adding sign-ins the shared setup was missing: {', '.join(sorted(gaps))}")
+                publish_setup(auto=True)
         return
+    if not applied.get("gaps_checked") and remote.get("stamp"):
+        # Once, for TVs already syncing: add sign-ins the shared setup lacks
+        gaps = account_gaps(_remote_settings())
+        if gaps:
+            _log(f"adding sign-ins the shared setup was missing: {', '.join(sorted(gaps))}")
+            publish_setup(auto=True)
+            return
+        _write_json(_local("clearsync_setup_applied.json"), dict(applied, gaps_checked=True))
     if settings_hash() != applied["hash"]:
         publish_setup(auto=True)
     elif remote.get("stamp") and remote["stamp"] != applied.get("stamp"):
         pull_setup(auto=True)
 
 
-def pull_setup(auto=False):
+def pull_setup(auto=False, keep=(), force=False):
     if not _folder():
         if not auto:
             xbmcgui.Dialog().ok(g.ADDON_NAME, g.get_language_string(30912))
@@ -573,7 +635,7 @@ def pull_setup(auto=False):
             xbmcgui.Dialog().ok(g.ADDON_NAME, g.get_language_string(30915))
         return False
     local = _read_json(_local("clearsync_setup_applied.json"), {})
-    if auto and local.get("stamp") == remote["stamp"]:
+    if auto and not force and local.get("stamp") == remote["stamp"]:
         if not local.get("hash"):  # already up to date (from before automatic sending)
             _write_json(_local("clearsync_setup_applied.json"), dict(local, hash=settings_hash()))
         return False
@@ -591,12 +653,16 @@ def pull_setup(auto=False):
             sid = el.get("id")
             if _skip_setting(sid, own_quality):
                 continue
+            if keep and any(sid == p or sid.startswith(p) for p in keep):
+                continue  # this TV's own sign-in, missing from the shared setup
             val = (el.text or "").strip()
             if g.get_setting(sid) != val:
                 g.set_setting(sid, val)
                 changed += 1
         enforce_device_quality()
-        _write_json(_local("clearsync_setup_applied.json"), dict(remote, hash=settings_hash(own_quality)))
+        _write_json(
+            _local("clearsync_setup_applied.json"), dict(remote, hash=settings_hash(own_quality), gaps_checked=True)
+        )
         _log(f"setup from {remote.get('from')}: {changed} setting(s) changed")
         xbmcgui.Dialog().notification(
             g.ADDON_NAME, g.get_language_string(30916).format(remote.get("from", "")), time=3000
