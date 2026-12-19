@@ -2202,6 +2202,13 @@ def _set_live_props(li):
         li.setMimeType("application/vnd.apple.mpegurl" if is_hls else "video/mp2t")
     if not _timeshift_enabled():
         return
+    try:
+        import timeshift_guard
+
+        if timeshift_guard.blocked(li.getPath()):
+            return  # this channel crashed Kodi with pause/rewind before
+    except Exception:
+        pass
     # Pause and rewind live TV: play through FFmpeg Direct in timeshift mode
     # (overrides InputStream Adaptive for live channels only).
     li.setProperty("inputstream", "inputstream.ffmpegdirect")
@@ -2247,6 +2254,7 @@ def play_stream(
         li.setProperty("http-header", f"Referer={urllib.parse.quote(stream_ref)}")
     if stype == "live":
         _set_live_props(li)
+        xbmcgui.Window(10000).setProperty("cleariptv.opening_name", title or name or "")
     # Resume point for non-live content (Kodi handles resume popup)
     resume_pos = (
         _resume_db(pnum).get_position(name, play_url)
@@ -11879,6 +11887,19 @@ elif mode == "play_last_channel":
         play_last_channel(0)
 elif mode == "choose_hidden_prefixes":
     choose_hidden_prefixes()
+elif mode == "timeshift_guard_reset":
+    import timeshift_guard
+
+    n = len(timeshift_guard.load().get("blocked", {}))
+    timeshift_guard.reset()
+    xbmcgui.Dialog().notification(
+        "ClearIPTV",
+        f"Pause/rewind is back on for {n} channel(s). Turn it on again in settings if it was switched off."
+        if n else "No channels were playing without pause.",
+        addon.getAddonInfo("icon"),
+        6000,
+    )
+
 elif mode == "account_overview":
     account_overview()
 elif mode == "sync_publish":

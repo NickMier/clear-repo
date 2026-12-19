@@ -185,6 +185,7 @@
         <setting label="Use InputStream Adaptive" type="bool" id="use_inputstream_adaptive" default="false"/>
         <setting type="lsep" label="Live TV"/>
         <setting label="Pause and rewind live TV" type="bool" id="live_timeshift" default="true"/>
+        <setting label="Channels that crashed with pause: try pause again" type="action" id="timeshift_guard_reset" action="RunPlugin(plugin://plugin.video.cleariptv/?mode=timeshift_guard_reset)"/>
         <setting label="Reconnect automatically if a channel freezes or drops" type="bool" id="stream_auto_reconnect" default="true"/>
         <setting label="Show Last and Previous channel in the menu" type="bool" id="show_last_channel" default="true"/>
         <setting label="Start the last channel when Kodi starts" type="bool" id="autoplay_last_channel" default="false"/>
