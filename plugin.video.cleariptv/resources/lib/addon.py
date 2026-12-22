@@ -20,6 +20,7 @@ import xbmcvfs
 
 from iptv import IPTV, build_m3u_content
 import channels
+import clear_search
 import reminders
 import sports
 from epg import EPG, _parse_xmltv_time, epg_file_has_data, epg_quiet_notify
@@ -4012,9 +4013,6 @@ def pvr_favs_group_current(group):
 def pvr_favs_group_search(group):
     """Search channels and multiselect to add/remove from a PVR group."""
     dialog = xbmcgui.Dialog()
-    query = dialog.input(_t(30146))
-    if not query:
-        return
     creds = _get_pvr_credentials()
     url = creds.get("xtream_url", "")
     user = creds.get("xtream_username", "")
@@ -4026,14 +4024,17 @@ def pvr_favs_group_search(group):
     if not streams:
         dialog.notification("ClearIPTV", _t(30067))
         return
-    query_lower = query.lower()
-    filtered = [
+    allowed = [
         s
         for s in streams
-        if query_lower in s.get("name", "").lower()
-        and str(s.get("category_id", "")) not in hidden_live
+        if str(s.get("category_id", "")) not in hidden_live
         and str(s.get("stream_id", "")) not in hidden_items
     ]
+    query = _ask_search(_t(30146), lambda: [s.get("name", "") for s in allowed])
+    if not query:
+        return
+    query_lower = query.lower()
+    filtered = [s for s in allowed if query_lower in s.get("name", "").lower()]
     if not filtered:
         dialog.notification("ClearIPTV", _t(30067))
         return
@@ -8137,6 +8138,78 @@ def _save_search_history(history, profile_num=None):
     os.replace(tmp_file, history_path)
 
 
+# ---- search screen with suggestions ----
+def _search_name(name):
+    """The tidy name when searching for it still finds the channel, else the name as the provider has it."""
+    neat = _neat(name)
+    return neat if neat.lower() in name.lower() else name
+
+
+def _profile_names(stype=None):
+    """A loader for the names in the active profile's lists. What depends on the active profile is worked out
+    now; the lists are read in the background. Uses the saved lists even when due a refresh. A list that was
+    never saved is fetched first, as the search itself would do."""
+    creds = _get_credentials()
+    hide_adult = addon.getSetting("hide_adult_categories").lower() == "true"
+    url, user, pwd = creds.get("xtream_url", ""), creds.get("xtream_username", ""), creds.get("xtream_password", "")
+    parts = []  # (file, expected source, hidden categories)
+    if url:
+        for kind in (stype,) if stype else ("live", "movie", "series"):
+            key = f"xtream_streams_{kind}"
+            if not os.path.exists(_cache_path(key)):
+                try:
+                    _get_cached_xtream_streams(url, user, pwd, kind)
+                except Exception as e:
+                    _log(f"Suggestions: {kind} list not available: {e}")
+            parts.append((_cache_path(key), f"{url}|{user}|{pwd}", _hidden_category_ids(kind)))
+    elif creds.get("m3u_url") and stype in (None, "live"):
+        try:
+            found = [ch.get("name", "") for ch in _get_cached_m3u_channels(creds["m3u_url"])]
+        except Exception as e:
+            _log(f"Suggestions: channel list not available: {e}")
+            found = []
+        return lambda: [n for n in found if not (hide_adult and _is_adult_category(n))]
+
+    def load():
+        names = []
+        for path, source, hidden in parts:
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    saved = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if not isinstance(saved, dict) or saved.get("_src") != source:
+                continue
+            for s in saved.get("_data") or []:
+                if str(s.get("category_id", "")) in hidden:
+                    continue
+                name = s.get("name") or ""
+                if hide_adult and _is_adult_category(name + " " + (s.get("category_name") or "")):
+                    continue
+                names.append(name)
+        return names
+
+    return load
+
+
+def _all_profiles_names():
+    """The same for every enabled profile, for a search across all of them."""
+    loaders = []
+    original = pm.active
+    try:
+        for i in range(1, 11):
+            if addon.getSetting(f"profile_{i}_enabled") == "true":
+                pm.active = str(i)
+                loaders.append(_profile_names())
+    finally:
+        pm.active = original
+    return lambda: [name for load in loaders for name in load()]
+
+
+def _ask_search(heading, loader, history=()):
+    return clear_search.ask(heading, history=history, names=clear_search.Names(loader, show=_search_name))
+
+
 def search_global(query=None, profile_num=None, stype=None):
     try:
         # If profile not specified, ask user which profile to search
@@ -8159,31 +8232,10 @@ def search_global(query=None, profile_num=None, stype=None):
             if idx == 0:
                 # All Profiles
                 if query is None:
-                    history = _load_search_history()
-                    if history:
-                        hist_options = [_t(30544)] + history
-                        idx2 = xbmcgui.Dialog().select(_t(30140), hist_options)
-                        if idx2 < 0:
-                            xbmcplugin.endOfDirectory(addon_handle, succeeded=False)
-                            return
-                        if idx2 == 0:
-                            kb = xbmcgui.Dialog().input(
-                                _t(30140), type=xbmcgui.INPUT_ALPHANUM
-                            )
-                            if not kb:
-                                xbmcplugin.endOfDirectory(addon_handle, succeeded=False)
-                                return
-                            query = kb
-                        else:
-                            query = history[idx2 - 1]
-                    else:
-                        kb = xbmcgui.Dialog().input(
-                            _t(30140), type=xbmcgui.INPUT_ALPHANUM
-                        )
-                        if not kb:
-                            xbmcplugin.endOfDirectory(addon_handle, succeeded=False)
-                            return
-                        query = kb
+                    query = _ask_search(_t(30140), _all_profiles_names(), _load_search_history())
+                    if not query:
+                        xbmcplugin.endOfDirectory(addon_handle, succeeded=False)
+                        return
                 history = _load_search_history()
                 if query in history:
                     history.remove(query)
@@ -8198,29 +8250,10 @@ def search_global(query=None, profile_num=None, stype=None):
         pm.active = str(profile_num)
         try:
             if query is None:
-                history = _load_search_history()
-                if history:
-                    options = [_t(30544)] + history
-                    idx = xbmcgui.Dialog().select(_t(30140), options)
-                    if idx < 0:
-                        xbmcplugin.endOfDirectory(addon_handle, succeeded=False)
-                        return
-                    if idx == 0:
-                        kb = xbmcgui.Dialog().input(
-                            _t(30140), type=xbmcgui.INPUT_ALPHANUM
-                        )
-                        if not kb:
-                            xbmcplugin.endOfDirectory(addon_handle, succeeded=False)
-                            return
-                        query = kb
-                    else:
-                        query = history[idx - 1]
-                else:
-                    kb = xbmcgui.Dialog().input(_t(30140), type=xbmcgui.INPUT_ALPHANUM)
-                    if not kb:
-                        xbmcplugin.endOfDirectory(addon_handle, succeeded=False)
-                        return
-                    query = kb
+                query = _ask_search(_t(30140), _profile_names(stype), _load_search_history())
+                if not query:
+                    xbmcplugin.endOfDirectory(addon_handle, succeeded=False)
+                    return
             history = _load_search_history()
             if query in history:
                 history.remove(query)
@@ -8459,7 +8492,7 @@ def unified_search(query, stype=None):
 def search_m3u(query=None, stype=None):
     try:
         if query is None:
-            kb = xbmcgui.Dialog().input(_t(30141), type=xbmcgui.INPUT_ALPHANUM)
+            kb = _ask_search(_t(30141), _profile_names(stype or "live"))
             if not kb:
                 xbmcplugin.endOfDirectory(addon_handle, succeeded=False)
                 return
@@ -11823,7 +11856,11 @@ def guide_choose(raw_name, pnum):
         xbmcgui.Dialog().ok("ClearIPTV", "The TV guide hasn't loaded yet. Try again in a minute.")
         return
     neat = _neat(raw_name)
-    typed = xbmcgui.Dialog().input(f"Guide for {neat}: type part of its name", neat.split(" +")[0])
+    typed = clear_search.ask(
+        f"Guide for {neat}: type part of its name",
+        names=clear_search.Names(lambda: [name for _cid, name in entries]),
+        text=neat.split(" +")[0],
+    )
     if typed is None:
         return
     pattern = sports.term_pattern(typed) if typed.strip() else None
@@ -12032,17 +12069,27 @@ def sports_team(op, term):
 
 
 def sports_search():
-    term = xbmcgui.Dialog().input("Team or event (e.g. Celtic, Six Nations, F1)")
+    epg = EPG(addon, profile_num=pm.active)
+
+    def upcoming():
+        epg.load()
+        return sports.suggestions(epg.programs, time.time() - epg.offset_hours * 3600, _parse_xmltv_time)
+
+    names = clear_search.Names(upcoming)
+    term = clear_search.ask("Team or event (e.g. Celtic, Six Nations, F1)", names=names,
+                            history=_read_json_file("sports_teams.json", []))
+    names.wait()  # the guide is still being read: the results need it too
     if not term or not term.strip():
         xbmcplugin.endOfDirectory(addon_handle, succeeded=False)
         return
-    sports_results(term.strip(), offer_save=True)
+    sports_results(term.strip(), offer_save=True, epg=epg)
 
 
-def sports_results(term, offer_save=False):
+def sports_results(term, offer_save=False, epg=None):
     pnum = pm.active
-    epg = EPG(addon, profile_num=pnum)
-    epg.load()
+    if epg is None:
+        epg = EPG(addon, profile_num=pnum)
+        epg.load()
     playable = _playable_guide_map(pnum, epg)
     xbmcplugin.setContent(addon_handle, "videos")
     now = time.time()

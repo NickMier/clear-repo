@@ -42,6 +42,7 @@ from . import (
     sabr,
     seekpreview,
     sponsorblock,
+    suggest,
     v7bookmarks,
     watchlater,
 )
@@ -1732,7 +1733,7 @@ class Plugin(pages.Pages):
         self._end()
 
     def search_new(self):
-        query = xbmcgui.Dialog().input(kodi.string(30100))
+        query = suggest.ask(kodi.string(30100), self._searches())
         self._end(False)
         if query:
             xbmc.executebuiltin('Container.Update(%s)' % url_for('search', q=query))
@@ -1757,8 +1758,14 @@ class Plugin(pages.Pages):
         xbmc.executebuiltin('Container.Update(%s)' % url_for('browse', id=channel_id, title=self.params.get('title')))
         return None
 
+    def _channel_titles(self, text):
+        """The channel's own videos that match so far, as suggestions for searching it."""
+        page = parser.parse_channel_search(self.fetch(
+            {'ep': 'channel_search', 'id': self.params['id'], 'q': text, 'ctoken': None}))
+        return [item['title'] for item in page['items'] if item.get('title')]
+
     def channel_search_new(self):
-        query = xbmcgui.Dialog().input(kodi.string(30343))
+        query = suggest.ask(kodi.string(30343), suggest=self._channel_titles)
         self._end(False)
         if query:
             xbmc.executebuiltin('Container.Update(%s)' % url_for(

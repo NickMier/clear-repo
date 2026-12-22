@@ -733,10 +733,8 @@ def ListMostPopular():
 def Search(search_entered):
     """Simply calls the online search function. The search is then evaluated in EvaluateSearch."""
     if search_entered is None:
-        keyboard = xbmc.Keyboard('', 'Search iPlayer')
-        keyboard.doModal()
-        if keyboard.isConfirmed():
-            search_entered = keyboard.getText()
+        from resources.lib import ipwww_suggest
+        search_entered = ipwww_suggest.ask(ipwww_suggest.sounds)
 
     if search_entered is None:
         return False

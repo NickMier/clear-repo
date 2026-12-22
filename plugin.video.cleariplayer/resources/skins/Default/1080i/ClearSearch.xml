@@ -1,0 +1,438 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Clear search screen (see clear_search.py). Generated: the same file in every Clear add-on. -->
+<window>
+	<defaultcontrol always="true">1000</defaultcontrol>
+	<controls>
+		<control type="image">
+			<left>0</left><top>0</top><width>1920</width><height>1080</height>
+			<texture colordiffuse="F50B1026">clear_white.png</texture>
+		</control>
+		<control type="label" id="20">
+			<left>90</left><top>70</top><width>1740</width><height>60</height>
+			<font>font13</font><textcolor>FF2FDCC8</textcolor><aligny>center</aligny>
+			<label></label>
+		</control>
+		<control type="edit" id="30">
+			<left>90</left><top>150</top><width>1740</width><height>90</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FFFFFFFF</focusedcolor>
+			<textoffsetx>24</textoffsetx><aligny>center</aligny>
+			<hinttext>[COLOR FF8F9BB3]Type a name[/COLOR]</hinttext>
+			<texturefocus colordiffuse="FF2B5C86">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<onup>60</onup><ondown>1000</ondown><onleft>noop</onleft><onright>50</onright>
+		</control>
+		<control type="button" id="1000">
+			<left>90</left><top>290</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>A</label>
+			<onup>30</onup><ondown>1006</ondown><onleft>1005</onleft><onright>1001</onright>
+		</control>
+		<control type="button" id="1001">
+			<left>194</left><top>290</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>B</label>
+			<onup>30</onup><ondown>1007</ondown><onleft>1000</onleft><onright>1002</onright>
+		</control>
+		<control type="button" id="1002">
+			<left>298</left><top>290</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>C</label>
+			<onup>30</onup><ondown>1008</ondown><onleft>1001</onleft><onright>1003</onright>
+		</control>
+		<control type="button" id="1003">
+			<left>402</left><top>290</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>D</label>
+			<onup>30</onup><ondown>1009</ondown><onleft>1002</onleft><onright>1004</onright>
+		</control>
+		<control type="button" id="1004">
+			<left>506</left><top>290</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>E</label>
+			<onup>30</onup><ondown>1010</ondown><onleft>1003</onleft><onright>1005</onright>
+		</control>
+		<control type="button" id="1005">
+			<left>610</left><top>290</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>F</label>
+			<onup>30</onup><ondown>1011</ondown><onleft>1004</onleft><onright>50</onright>
+		</control>
+		<control type="button" id="1006">
+			<left>90</left><top>382</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>G</label>
+			<onup>1000</onup><ondown>1012</ondown><onleft>1011</onleft><onright>1007</onright>
+		</control>
+		<control type="button" id="1007">
+			<left>194</left><top>382</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>H</label>
+			<onup>1001</onup><ondown>1013</ondown><onleft>1006</onleft><onright>1008</onright>
+		</control>
+		<control type="button" id="1008">
+			<left>298</left><top>382</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>I</label>
+			<onup>1002</onup><ondown>1014</ondown><onleft>1007</onleft><onright>1009</onright>
+		</control>
+		<control type="button" id="1009">
+			<left>402</left><top>382</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>J</label>
+			<onup>1003</onup><ondown>1015</ondown><onleft>1008</onleft><onright>1010</onright>
+		</control>
+		<control type="button" id="1010">
+			<left>506</left><top>382</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>K</label>
+			<onup>1004</onup><ondown>1016</ondown><onleft>1009</onleft><onright>1011</onright>
+		</control>
+		<control type="button" id="1011">
+			<left>610</left><top>382</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>L</label>
+			<onup>1005</onup><ondown>1017</ondown><onleft>1010</onleft><onright>50</onright>
+		</control>
+		<control type="button" id="1012">
+			<left>90</left><top>474</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>M</label>
+			<onup>1006</onup><ondown>1018</ondown><onleft>1017</onleft><onright>1013</onright>
+		</control>
+		<control type="button" id="1013">
+			<left>194</left><top>474</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>N</label>
+			<onup>1007</onup><ondown>1019</ondown><onleft>1012</onleft><onright>1014</onright>
+		</control>
+		<control type="button" id="1014">
+			<left>298</left><top>474</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>O</label>
+			<onup>1008</onup><ondown>1020</ondown><onleft>1013</onleft><onright>1015</onright>
+		</control>
+		<control type="button" id="1015">
+			<left>402</left><top>474</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>P</label>
+			<onup>1009</onup><ondown>1021</ondown><onleft>1014</onleft><onright>1016</onright>
+		</control>
+		<control type="button" id="1016">
+			<left>506</left><top>474</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>Q</label>
+			<onup>1010</onup><ondown>1022</ondown><onleft>1015</onleft><onright>1017</onright>
+		</control>
+		<control type="button" id="1017">
+			<left>610</left><top>474</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>R</label>
+			<onup>1011</onup><ondown>1023</ondown><onleft>1016</onleft><onright>50</onright>
+		</control>
+		<control type="button" id="1018">
+			<left>90</left><top>566</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>S</label>
+			<onup>1012</onup><ondown>1024</ondown><onleft>1023</onleft><onright>1019</onright>
+		</control>
+		<control type="button" id="1019">
+			<left>194</left><top>566</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>T</label>
+			<onup>1013</onup><ondown>1025</ondown><onleft>1018</onleft><onright>1020</onright>
+		</control>
+		<control type="button" id="1020">
+			<left>298</left><top>566</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>U</label>
+			<onup>1014</onup><ondown>1026</ondown><onleft>1019</onleft><onright>1021</onright>
+		</control>
+		<control type="button" id="1021">
+			<left>402</left><top>566</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>V</label>
+			<onup>1015</onup><ondown>1027</ondown><onleft>1020</onleft><onright>1022</onright>
+		</control>
+		<control type="button" id="1022">
+			<left>506</left><top>566</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>W</label>
+			<onup>1016</onup><ondown>1028</ondown><onleft>1021</onleft><onright>1023</onright>
+		</control>
+		<control type="button" id="1023">
+			<left>610</left><top>566</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>X</label>
+			<onup>1017</onup><ondown>1029</ondown><onleft>1022</onleft><onright>50</onright>
+		</control>
+		<control type="button" id="1024">
+			<left>90</left><top>658</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>Y</label>
+			<onup>1018</onup><ondown>1030</ondown><onleft>1029</onleft><onright>1025</onright>
+		</control>
+		<control type="button" id="1025">
+			<left>194</left><top>658</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>Z</label>
+			<onup>1019</onup><ondown>1031</ondown><onleft>1024</onleft><onright>1026</onright>
+		</control>
+		<control type="button" id="1026">
+			<left>298</left><top>658</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>$NUMBER[1]</label>
+			<onup>1020</onup><ondown>1032</ondown><onleft>1025</onleft><onright>1027</onright>
+		</control>
+		<control type="button" id="1027">
+			<left>402</left><top>658</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>$NUMBER[2]</label>
+			<onup>1021</onup><ondown>1033</ondown><onleft>1026</onleft><onright>1028</onright>
+		</control>
+		<control type="button" id="1028">
+			<left>506</left><top>658</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>$NUMBER[3]</label>
+			<onup>1022</onup><ondown>1034</ondown><onleft>1027</onleft><onright>1029</onright>
+		</control>
+		<control type="button" id="1029">
+			<left>610</left><top>658</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>$NUMBER[4]</label>
+			<onup>1023</onup><ondown>1035</ondown><onleft>1028</onleft><onright>50</onright>
+		</control>
+		<control type="button" id="1030">
+			<left>90</left><top>750</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>$NUMBER[5]</label>
+			<onup>1024</onup><ondown>61</ondown><onleft>1035</onleft><onright>1031</onright>
+		</control>
+		<control type="button" id="1031">
+			<left>194</left><top>750</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>$NUMBER[6]</label>
+			<onup>1025</onup><ondown>61</ondown><onleft>1030</onleft><onright>1032</onright>
+		</control>
+		<control type="button" id="1032">
+			<left>298</left><top>750</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>$NUMBER[7]</label>
+			<onup>1026</onup><ondown>62</ondown><onleft>1031</onleft><onright>1033</onright>
+		</control>
+		<control type="button" id="1033">
+			<left>402</left><top>750</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>$NUMBER[8]</label>
+			<onup>1027</onup><ondown>62</ondown><onleft>1032</onleft><onright>1034</onright>
+		</control>
+		<control type="button" id="1034">
+			<left>506</left><top>750</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>$NUMBER[9]</label>
+			<onup>1028</onup><ondown>63</ondown><onleft>1033</onleft><onright>1035</onright>
+		</control>
+		<control type="button" id="1035">
+			<left>610</left><top>750</top><width>96</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>$NUMBER[0]</label>
+			<onup>1029</onup><ondown>63</ondown><onleft>1034</onleft><onright>50</onright>
+		</control>
+		<control type="button" id="61">
+			<left>90</left><top>842</top><width>200</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>Space</label>
+			<onup>1030</onup><ondown>60</ondown><onleft>63</onleft><onright>62</onright>
+		</control>
+		<control type="button" id="62">
+			<left>298</left><top>842</top><width>200</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>Delete</label>
+			<onup>1032</onup><ondown>60</ondown><onleft>61</onleft><onright>63</onright>
+		</control>
+		<control type="button" id="63">
+			<left>506</left><top>842</top><width>200</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>Clear</label>
+			<onup>1034</onup><ondown>60</ondown><onleft>62</onleft><onright>50</onright>
+		</control>
+		<control type="button" id="60">
+			<left>90</left><top>934</top><width>616</width><height>84</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FF0B1026</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus colordiffuse="FF2FDCC8">clear_white.png</texturefocus>
+			<texturenofocus colordiffuse="FF1C2447">clear_white.png</texturenofocus>
+			<label>Search</label>
+			<onup>61</onup><ondown>30</ondown><onleft>50</onleft><onright>50</onright>
+		</control>
+		<control type="label" id="51">
+			<left>790</left><top>280</top><width>1040</width><height>50</height>
+			<font>font12</font><textcolor>FF8F9BB3</textcolor><aligny>center</aligny>
+			<label></label>
+		</control>
+		<control type="list" id="50">
+			<left>780</left><top>340</top><width>1050</width><height>680</height>
+			<orientation>vertical</orientation><scrolltime>120</scrolltime>
+			<onup>30</onup><ondown>noop</ondown><onleft>1005</onleft><onright>noop</onright>
+			<itemlayout height="68" width="1050">
+				<control type="label">
+					<left>20</left><top>0</top><width>640</width><height>68</height>
+					<font>font13</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny>
+					<label>$INFO[ListItem.Label]</label>
+				</control>
+				<control type="label">
+					<left>680</left><top>0</top><width>350</width><height>68</height>
+					<font>font12</font><textcolor>FF8F9BB3</textcolor><align>right</align><aligny>center</aligny>
+					<label>$INFO[ListItem.Label2]</label>
+				</control>
+			</itemlayout>
+			<focusedlayout height="68" width="1050">
+				<control type="image">
+					<left>0</left><top>2</top><width>1050</width><height>64</height>
+					<texture colordiffuse="FF2FDCC8">clear_white.png</texture>
+					<visible>Control.HasFocus(50)</visible>
+				</control>
+				<control type="label">
+					<left>20</left><top>0</top><width>640</width><height>68</height>
+					<font>font13</font><textcolor>FF0B1026</textcolor><aligny>center</aligny>
+					<label>$INFO[ListItem.Label]</label><scroll>true</scroll>
+					<visible>Control.HasFocus(50)</visible>
+				</control>
+				<control type="label">
+					<left>20</left><top>0</top><width>640</width><height>68</height>
+					<font>font13</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny>
+					<label>$INFO[ListItem.Label]</label>
+					<visible>!Control.HasFocus(50)</visible>
+				</control>
+				<control type="label">
+					<left>680</left><top>0</top><width>350</width><height>68</height>
+					<font>font12</font><textcolor>FF0B1026</textcolor><align>right</align><aligny>center</aligny>
+					<label>$INFO[ListItem.Label2]</label>
+					<visible>Control.HasFocus(50)</visible>
+				</control>
+				<control type="label">
+					<left>680</left><top>0</top><width>350</width><height>68</height>
+					<font>font12</font><textcolor>FF8F9BB3</textcolor><align>right</align><aligny>center</aligny>
+					<label>$INFO[ListItem.Label2]</label>
+					<visible>!Control.HasFocus(50)</visible>
+				</control>
+			</focusedlayout>
+		</control>
+	</controls>
+</window>

@@ -45,3 +45,29 @@ def find(programs, term, now, parse_time, horizon_days=10, offset=0.0, playable=
         if len(out) >= limit:
             break
     return out
+
+
+_VERSUS = re.compile(r"\s+(?:v|vs|versus|@)\.?\s+", re.I)
+
+
+def suggestions(programs, now, parse_time, horizon_days=10):
+    """Names to offer while typing: the teams in "Celtic v Rangers" titles that are coming up, then the titles."""
+    until = now + horizon_days * 86400
+    teams, titles = {}, {}
+    for progs in (programs or {}).values():
+        for p in progs:
+            title = (p.get("title") or "").strip()
+            if not title or title in titles:
+                continue
+            stop, start = parse_time(p.get("stop", "")), parse_time(p.get("start", ""))
+            if not start or stop <= now or start > until:
+                continue
+            titles[title] = True
+            sides = _VERSUS.split(title)
+            if len(sides) == 2:
+                # "Live: SPFL: Celtic v Rangers - Highlights" -> Celtic, Rangers
+                for side in (re.split(r"[:|]\s+|\s[-\u2013]\s", sides[0])[-1], re.split(r"[:|,(]|\s[-\u2013]\s", sides[1])[0]):
+                    side = side.strip(" .-")
+                    if 1 < len(side) <= 30:
+                        teams[side] = True
+    return list(teams) + list(titles)

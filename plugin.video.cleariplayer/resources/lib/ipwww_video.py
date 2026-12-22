@@ -1024,10 +1024,8 @@ def GetAvailableStreams(name, url, iconimage, description, resume_time='', total
 def Search(search_entered):
     """Simply calls the online search function. The search is then evaluated in EvaluateSearch."""
     if search_entered is None:
-        keyboard = xbmc.Keyboard('', 'Search iPlayer')
-        keyboard.doModal()
-        if keyboard.isConfirmed():
-            search_entered = keyboard.getText() .replace(' ', '%20')  # sometimes you need to replace spaces with + or %20
+        from resources.lib import ipwww_suggest
+        search_entered = ipwww_suggest.ask(ipwww_suggest.iplayer)
 
     if search_entered is None:
         return False

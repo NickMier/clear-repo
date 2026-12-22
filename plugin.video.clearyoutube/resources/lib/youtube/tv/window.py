@@ -29,6 +29,7 @@ from .. import (
     related,
     relay,
     router,
+    suggest,
     watchlater,
 )
 from ..innertube import WATCH_LATER, InnerTubeError
@@ -636,7 +637,7 @@ class TVWindow(xbmcgui.WindowXML):
 
     def _run_action(self, action):
         if action == 'new_search':
-            query = xbmcgui.Dialog().input(kodi.string(30100))
+            query = suggest.ask(kodi.string(30100), self.pages._searches())
             if query:
                 self._search(query)
         elif action == 'clear_searches':

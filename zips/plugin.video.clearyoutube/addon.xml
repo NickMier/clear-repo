@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.clearyoutube" name="ClearYouTube" version="1.0.0" provider-name="Nick (based on YouTube by anxdpanic, bromix, MoojMidge)">
+<addon id="plugin.video.clearyoutube" name="ClearYouTube" version="1.0.1" provider-name="Nick (based on YouTube by anxdpanic, bromix, MoojMidge)">
     <requires>
         <import addon="xbmc.python" version="3.0.1"/>
         <import addon="inputstream.adaptive" version="21.0.0"/>
@@ -19,7 +19,7 @@
         <license>GPL-3.0-only</license>
         <website>https://github.com/anxdpanic/plugin.video.clearyoutube</website>
         <source>https://github.com/anxdpanic/plugin.video.clearyoutube</source>
-        <news>ClearYouTube 1.0.0: forked from the official YouTube add-on (8.0.0 beta 16 source). New add-on ID, updates via Clear Repo.</news>
+        <news>ClearYouTube 1.0.1: search suggests as you type. ClearYouTube 1.0.0: forked from the official YouTube add-on (8.0.0 beta 16 source). New add-on ID, updates via Clear Repo.</news>
         <assets>
             <icon>resources/media/icon.png</icon>
             <fanart>resources/media/fanart.jpg</fanart>
