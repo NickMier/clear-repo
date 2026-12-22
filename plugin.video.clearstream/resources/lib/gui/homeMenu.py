@@ -7,6 +7,13 @@ class Menus:
     def home():
         from resources.lib.modules import clear_features
 
+        if not g.FROM_WIDGET:
+            try:
+                from resources.lib.modules import clear_watch
+
+                clear_watch.offer_carry_on()
+            except Exception as e:
+                g.log(f"Carry-on offer failed: {e}", "warning")
         playing = clear_features.now_playing()
         if playing:
             g.add_directory_item(
@@ -18,6 +25,13 @@ class Menus:
             )
             from resources.lib.modules import clear_more
 
+            g.add_directory_item(
+                g.get_language_string(31315),
+                action='clearSleep',
+                description=g.get_language_string(31323),
+                menu_item=g.create_icon_dict("settings", g.ICONS_PATH),
+                is_folder=False,
+            )
             g.add_directory_item(
                 g.get_language_string(31025),
                 action='clearWatchTogether',

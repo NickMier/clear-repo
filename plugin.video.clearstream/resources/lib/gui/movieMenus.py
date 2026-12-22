@@ -6,6 +6,7 @@ import xbmcgui
 
 from resources.lib.common import tools
 from resources.lib.indexers import trakt_auth_guard
+from resources.lib.modules import clear_suggest
 from resources.lib.modules.globals import g
 
 
@@ -329,7 +330,7 @@ class Menus:
 
     def movies_search(self, query=None):
         if query is None:
-            query = g.get_keyboard_input(heading=g.get_language_string(30013))
+            query = clear_suggest.ask(clear_suggest.films, "movie", self.search_history)
             if not query:
                 g.cancel_directory()
                 return
@@ -379,7 +380,7 @@ class Menus:
 
     def movies_by_actor(self, query):
         if query is None:
-            query = g.get_keyboard_input(g.get_language_string(30013))
+            query = clear_suggest.ask(clear_suggest.people, "movieActor", self.search_history)
             if not query:
                 g.cancel_directory()
                 return

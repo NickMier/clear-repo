@@ -321,6 +321,7 @@ def pull():
             except ValueError:
                 continue
             if ev.get("seq", 0) > last:
+                ev["_dev"] = dev
                 new_events.append(ev)
                 top = max(top, ev["seq"])
         state[dev] = top
@@ -401,6 +402,15 @@ def _apply(ev):
                 "REPLACE INTO bookmarks Values (?, ?, ?, ?, ?)",
                 (ev["id"], ev["time"], ev["pct"], ev["type"], ev.get("at")),
             )
+            if ev.get("_dev"):
+                from resources.lib.modules import clear_watch
+
+                clear_watch.note_remote_bookmark(ev, ev["_dev"])
+            return True
+        if t == "show_av":
+            from resources.lib.modules import clear_watch
+
+            clear_watch.av_apply_event(ev)
             return True
         if t == "bm_del":
             bm_db.TraktSyncDatabase().execute_sql("DELETE FROM bookmarks WHERE trakt_id=?", (ev["id"],))
@@ -757,6 +767,12 @@ def service_tick(first=False):
         clear_more.check_reminders()
     except Exception as e:
         _log(f"reminder check failed: {e}", "warning")
+    try:
+        from resources.lib.modules import clear_watch
+
+        clear_watch.check_expiry()
+    except Exception as e:
+        _log(f"account expiry check failed: {e}", "warning")
     try:
         from resources.lib.modules import clear_arr
 

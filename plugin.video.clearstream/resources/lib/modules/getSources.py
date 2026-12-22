@@ -136,6 +136,21 @@ class Sources:
             self._handle_pre_scrape_modifiers()
             self._get_imdb_info()
 
+            # Next episode prepared near the end of the last one: play it now
+            if not overwrite_torrent_cache and not g.REQUEST_PARAMS.get("clear_smaller") \
+                    and not g.get_bool_runtime_setting("tempSilent"):
+                try:
+                    from resources.lib.modules import clear_watch
+
+                    ready = clear_watch.take_ready(self.item_information)
+                except Exception as e:
+                    g.log(f"Ready-next check failed: {e}", "warning")
+                    ready = None
+                if ready:
+                    g.log("Playing the next episode prepared in advance", "info")
+                    monkey_requests.allow_provider_requests = False
+                    return [], [ready], self.item_information
+
             # A copy in your Radarr/Sonarr library plays first: no scraping
             if not overwrite_torrent_cache:
                 try:

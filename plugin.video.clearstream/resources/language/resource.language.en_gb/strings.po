@@ -4701,3 +4701,103 @@ msgstr ""
 msgctxt "#31284"
 msgid "Keep this TV's own picture quality (4K / 1080p, size limits, HDR and other filters) - or set it per TV in TVs in other rooms"
 msgstr ""
+
+msgctxt "#31300"
+msgid "This stream keeps stopping to load.[CR]Switch to a smaller copy? It carries on from the same point."
+msgstr ""
+
+msgctxt "#31301"
+msgid "No thanks"
+msgstr ""
+
+msgctxt "#31302"
+msgid "Switch"
+msgstr ""
+
+msgctxt "#31303"
+msgid "No smaller copy found - playing the next best one."
+msgstr ""
+
+msgctxt "#31310"
+msgid "At the end of this"
+msgstr ""
+
+msgctxt "#31311"
+msgid "In 30 minutes"
+msgstr ""
+
+msgctxt "#31312"
+msgid "In 1 hour"
+msgstr ""
+
+msgctxt "#31313"
+msgid "In 1 hour 30 minutes"
+msgstr ""
+
+msgctxt "#31314"
+msgid "Off"
+msgstr ""
+
+msgctxt "#31315"
+msgid "Sleep timer"
+msgstr ""
+
+msgctxt "#31316"
+msgid "Sleep timer off"
+msgstr ""
+
+msgctxt "#31317"
+msgid "Stopping at the end of this"
+msgstr ""
+
+msgctxt "#31318"
+msgid "Stopping in {} minutes, with the volume fading down"
+msgstr ""
+
+msgctxt "#31319"
+msgid "Sleep timer cancelled"
+msgstr ""
+
+msgctxt "#31320"
+msgid "Carry on watching {} from the {}?[CR]It's {} in."
+msgstr ""
+
+msgctxt "#31321"
+msgid "other TV"
+msgstr ""
+
+msgctxt "#31322"
+msgid "Carry on"
+msgstr ""
+
+msgctxt "#31323"
+msgid "Stop at the end of this, or after 30, 60 or 90 minutes"
+msgstr ""
+
+msgctxt "#31330"
+msgid "Your {} account runs out in {} day(s)"
+msgstr ""
+
+msgctxt "#31331"
+msgid "Your {} account has run out"
+msgstr ""
+
+msgctxt "#31340"
+msgid "Get the next episode ready near the end of the current one"
+msgstr ""
+
+msgctxt "#31341"
+msgid "Offer a smaller copy when a stream keeps stopping to load"
+msgstr ""
+
+msgctxt "#31342"
+msgid "Remember audio and subtitle choices for each show"
+msgstr ""
+
+msgctxt "#31343"
+msgid "Offer to carry on what another TV was just watching"
+msgstr ""
+
+msgctxt "#31344"
+msgid "Warn a week before a debrid account runs out"
+msgstr ""

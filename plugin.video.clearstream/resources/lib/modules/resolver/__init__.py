@@ -54,6 +54,10 @@ class Resolver:
             try:
                 stream_link, release_title = self.resolve_single_source(source, item_information, pack_select, silent)
                 if stream_link:
+                    if not g.get_bool_runtime_setting('tempSilent'):
+                        from resources.lib.modules import clear_watch
+
+                        clear_watch.note_resolved(source)
                     break
             except Exception:
                 g.log_stacktrace()

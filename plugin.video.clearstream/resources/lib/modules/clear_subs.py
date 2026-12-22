@@ -135,6 +135,13 @@ def _embedded_forced(lang):
     return None
 
 
+def _mark_auto():
+    """Tell the per-show audio/subtitle memory this wasn't your choice."""
+    import xbmcgui
+
+    xbmcgui.Window(10000).setProperty("clearstream.subs_auto_at", str(time.time()))
+
+
 def _key(info):
     if info.get("mediatype") == "episode":
         return f"{info.get('tvshow.imdb_id')}:{info.get('season')}:{info.get('episode')}"
@@ -166,6 +173,7 @@ def handle_playback(item_information):
     idx = _embedded_forced(lang)
     if idx is not None:
         _jsonrpc_local("Player.SetSubtitle", playerid=1, subtitle=idx, enable=True)
+        _mark_auto()
         g.log(f"ClearStream: using the file's own forced {lang} subtitles", "info")
         return
     if not has_account():
@@ -192,6 +200,7 @@ def handle_playback(item_information):
     if dest and player.isPlayingVideo():
         player.setSubtitles(dest)
         player.showSubtitles(True)
+        _mark_auto()
         g.log("ClearStream: loaded foreign-parts-only subtitles", "info")
 
 

@@ -140,6 +140,11 @@ def dispatch(params):
 
         clear_subs.test_account()
 
+    elif action == "clearSleep":
+        from resources.lib.modules import clear_watch
+
+        clear_watch.sleep_menu()
+
     elif action == "clearNoop":
         pass
 
@@ -454,10 +459,14 @@ def dispatch(params):
                 source_select_style = "Episodes"
             else:
                 source_select_style = "Movie"
-            if g.get_int_setting(f"general.playstyle{source_select_style}") == 0 and sources:
-                from resources.lib.modules import resolver
+            if g.get_int_setting(f"general.playstyle{source_select_style}") in (0, 1) and sources:
+                stream_link = helpers.Resolverhelper().resolve_silent_or_visible(sources, ii, pack_select)
+                if stream_link:
+                    from resources.lib.modules import clear_watch
 
-                helpers.Resolverhelper().resolve_silent_or_visible(sources, ii, pack_select)
+                    clear_watch.store_ready(ii, stream_link, g.get_runtime_setting(
+                        f"last_resolved_release_title.{ii['info'].get('trakt_show_id')}"
+                    ))
         finally:
             g.set_runtime_setting("tempSilent", False)
 

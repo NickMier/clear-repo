@@ -4,6 +4,7 @@ import json
 import sys
 import time
 from functools import cached_property
+import threading
 from urllib import parse
 
 import xbmc
@@ -98,6 +99,11 @@ class SerenPlayer(xbmc.Player):
 
         self.playing_file = stream_link
         self.item_information = item_information
+        from resources.lib.modules import clear_watch
+
+        self.buffer_watch = clear_watch.BufferWatch()
+        self.av_watch = clear_watch.AvWatch(item_information)
+        self.sleeping = False
         self.smart_module = smartPlay.SmartPlay(item_information)
         self.mediatype = self.item_information["info"]["mediatype"]
         self.trakt_id = self.item_information["info"]["trakt_id"]
@@ -236,6 +242,8 @@ class SerenPlayer(xbmc.Player):
         seekOffset /= 1000
         self._trakt_start_watching(offset=seekOffset, re_scrobble=True)
         self.together.seeked(self)
+        if getattr(self, "buffer_watch", None):
+            self.buffer_watch.seeked()
 
     def onPlayBackSeekChapter(self, chapter):
         """
@@ -575,6 +583,18 @@ class SerenPlayer(xbmc.Player):
                 self._trakt_stop_watching()
 
             self.together.tick(self)
+            try:
+                from resources.lib.modules import clear_watch
+
+                if getattr(self, "buffer_watch", None):
+                    self.buffer_watch.tick(self, self.item_information)
+                if getattr(self, "av_watch", None):
+                    self.av_watch.tick()
+                if not getattr(self, "sleeping", True) and clear_watch.sleep_due():
+                    self.sleeping = True
+                    threading.Thread(target=clear_watch.fade_and_stop, args=(self,), daemon=True).start()
+            except Exception as e:
+                g.log(f"ClearStream watch extras: {e}", "warning")
 
             if self.dialogs_enabled and not self.dialogs_triggered and time_left <= self.playing_next_time and not stop_after:
                 xbmc.executebuiltin('RunPlugin("plugin://plugin.video.clearstream/?action=runPlayerDialogs")')
@@ -587,7 +607,9 @@ class SerenPlayer(xbmc.Player):
         return self.playback_stopped or self.playback_error or self.playback_ended
 
     def _handle_pre_scrape(self):
-        if self.pre_scrape_enabled and not self.pre_scrape_initiated:
+        from resources.lib.modules import clear_watch
+
+        if (self.pre_scrape_enabled or clear_watch.ready_next_on()) and not self.pre_scrape_initiated:
             self.smart_module.pre_scrape()
             self.pre_scrape_initiated = True
 

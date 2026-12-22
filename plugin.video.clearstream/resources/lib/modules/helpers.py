@@ -95,6 +95,14 @@ class SourcesHelper:
         :rtype: list
         """
         sources = SourceSorter(item_information).sort_sources(sources_list)
+        if g.REQUEST_PARAMS.get("clear_smaller") and sources:
+            from resources.lib.modules import clear_watch
+
+            smaller = clear_watch.smaller_filter(sources)
+            if smaller:
+                sources = smaller
+            else:
+                g.notification(g.ADDON_NAME, g.get_language_string(31303), time=4000)
         if sources is None or len(sources) < 1:
             g.cancel_playback()
             g.notification(g.ADDON_NAME, g.get_language_string(30032), time=5000)

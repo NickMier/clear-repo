@@ -508,6 +508,31 @@
 					</constraints>
 					<control type="spinner" format="string"/>
 				</setting>
+				<setting id="clear.readyNext" type="boolean" label="31340" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="clear.bufferRescue" type="boolean" label="31341" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="clear.rememberAv" type="boolean" label="31342" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="clear.carryOn" type="boolean" label="31343" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="clear.expiryWarn" type="boolean" label="31344" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
 				<setting id="clear.newEpisodeAlerts" type="boolean" label="30923" help="">
 					<level>0</level>
 					<default>true</default>
