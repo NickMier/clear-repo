@@ -16,5 +16,6 @@
 <control type="label"><left>1606</left><top>346</top><width>274</width><height>44</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label>Scan to sing</label></control>
 <control type="label" id="21"><left>1606</left><top>304</top><width>274</width><height>44</height><font>font12</font><textcolor>FFFFC83D</textcolor><align>center</align><aligny>center</aligny><label></label></control>
 <control type="label" id="14"><left>110</left><top>740</top><width>1700</width><height>60</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="label" id="16"><left>310</left><top>150</top><width>1240</width><height>60</height><font>font13</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
 </controls>
 </window>

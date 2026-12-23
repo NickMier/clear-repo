@@ -24,5 +24,6 @@
 <control type="label" id="505"><left>630</left><top>604</top><width>850</width><height>44</height><font>font12</font><textcolor>FF8F9BB3</textcolor><align>left</align><aligny>center</aligny><label></label></control>
 <control type="label" id="506"><left>630</left><top>680</top><width>850</width><height>60</height><font>font13</font><textcolor>FFFFFFFF</textcolor><align>left</align><aligny>center</aligny><label></label></control>
 <control type="label" id="507"><left>630</left><top>734</top><width>850</width><height>44</height><font>font12</font><textcolor>FF8F9BB3</textcolor><align>left</align><aligny>center</aligny><label></label></control>
+<control type="label" id="202"><left>630</left><top>76</top><width>850</width><height>60</height><font>font13</font><textcolor>FFFFFFFF</textcolor><align>left</align><aligny>center</aligny><label></label></control>
 </controls>
 </window>

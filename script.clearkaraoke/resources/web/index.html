@@ -47,13 +47,21 @@ nav button{flex:1;background:none;color:var(--soft);padding:10px 4px;font-size:1
 nav button[aria-selected=true]{color:var(--gold);font-weight:700}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));background:#fff;color:var(--ink);border-radius:12px;padding:12px 16px;text-align:center;font-weight:600;max-width:608px;margin:0 auto}
 .bad{color:var(--red)}
-#live{position:sticky;top:0;z-index:2;background:var(--bg);padding:2px 0}
 #live>div{margin:8px 0}
 .turn{background:var(--gold);color:var(--ink);border-radius:16px;padding:16px;font-size:20px;font-weight:800;text-align:center;animation:flash .6s ease-in-out 8 alternate}
 @keyframes flash{to{background:#fff}}
 @media (prefers-reduced-motion:reduce){.turn{animation:none}}
 .react{display:flex;gap:6px}.react button{flex:1;padding:6px 0;font-size:26px;line-height:1.2}.react button:active{transform:scale(1.25)}
 .stars{display:flex;justify-content:center;gap:4px}.stars button{background:none;font-size:32px;padding:0;min-width:52px;color:var(--soft)}.stars button.on{color:var(--gold)}
+.faces{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.faces button{font-size:28px;padding:4px 0}.faces button.on,.chips button.on{outline:3px solid var(--gold);outline-offset:-3px}
+.chips button.on{color:var(--gold);font-weight:700}
+.red{color:#ff8a95}.blue{color:#7cc0ff}
+.scores{display:flex;justify-content:space-around;background:var(--card);border-radius:16px;padding:10px;font-weight:700;font-size:18px}
+.loud{display:flex;gap:8px}.loud button{min-height:64px;font-weight:800}
+#noise{flex:2;position:relative;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#noise span{position:relative}#noise i{position:absolute;inset:0;width:0;background:#c2410c;transition:width .25s}
+#noise:active{transform:scale(.97)}
+#buzz{flex:1;background:linear-gradient(135deg,#ffe066,#ff9f1c);color:var(--ink);line-height:1.15;padding:8px}
 .vote{background:var(--card);border-radius:16px;padding:12px 14px;text-align:center}
 dialog{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:20px;width:min(92vw,420px);margin:auto}
 dialog::backdrop{background:rgba(0,0,0,.65)}
@@ -69,8 +77,15 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
   <form id="gateForm" style="margin-top:14px;display:grid;gap:10px"><input id="code" aria-label="Party code" placeholder="Party code" maxlength="5" autocapitalize="characters" autocomplete="off"><button class="main">Join</button></form>
   <p id="gateMsg" class="bad" role="alert"></p>
 </section>
+<section id="join" hidden>
+  <h2 style="color:#fff;font-size:22px">Who's here?</h2>
+  <form id="joinForm" style="display:grid;gap:14px"><input id="joinName" maxlength="20" placeholder="Your name" aria-label="Your name" autocomplete="given-name">
+  <div class="faces" id="faces" role="group" aria-label="Pick a picture"></div>
+  <div class="chips" id="sides" role="group" aria-label="Pick a team" style="margin:0"></div>
+  <button class="main" id="joinGo">Join the party</button><button type="button" id="joinBack" hidden>Cancel</button></form>
+</section>
 <div id="app" hidden>
-<div id="live"><div id="turn" class="turn" role="alert" hidden></div><div id="wrap" class="vote" hidden></div><div id="react" class="react" hidden></div><div id="vote" class="vote" hidden></div></div>
+<div id="live"><div id="turn" class="turn" role="alert" hidden></div><div id="invites"></div><div id="wrap" class="vote" hidden></div><div id="scores" class="scores" hidden></div><div id="challenge" class="vote" hidden></div><div id="react" class="react" hidden></div><div class="loud"><button type="button" id="noise" hidden><i></i><span>MAKE SOME NOISE!<br><small>Tap like mad</small></span></button><button type="button" id="buzz" hidden>Golden buzzer</button></div><div id="vote" class="vote" hidden></div></div>
 <section id="tab-sing">
   <form id="find"><input id="q" type="search" placeholder="Song or artist" aria-label="Song or artist" autocomplete="off" enterkeyhint="search"></form>
   <div class="chips" id="hints"></div>
@@ -88,7 +103,14 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
   <input id="pin" inputmode="numeric" type="password" autocomplete="off" maxlength="8" placeholder="Host PIN" aria-label="Host PIN"><button class="main">Unlock</button></form>
   <div id="hostBox" hidden>
     <h2>Playing now</h2><div class="ctl" id="ctl"></div>
-    <h2>For a laugh</h2><button id="dare" style="width:100%">Dare someone to sing a random song</button>
+    <h2>For a laugh</h2><div style="display:grid;gap:8px"><button id="dare">Dare someone to sing a random song</button><button id="wheel">Spin the wheel for the next song</button></div>
+    <h2>Party games</h2>
+    <label class="sw">Red against Blue<input type="checkbox" data-opt="teams"></label>
+    <button id="shuffle" style="width:100%;margin-top:8px" hidden>Shuffle the teams</button>
+    <label class="sw">Crowd meter<input type="checkbox" data-opt="meter"></label>
+    <label class="sw">Golden buzzer<input type="checkbox" data-opt="buzzer"></label>
+    <p style="margin-top:12px">Wheel of doom</p><div class="chips" id="wheelOpt"></div>
+    <h2>Players</h2><div id="people"></div>
     <h2>Requests</h2>
     <label class="sw">Take turns fairly<input type="checkbox" data-opt="turns"></label>
     <label class="sw">Approve requests first<input type="checkbox" data-opt="approve"></label>
@@ -104,7 +126,10 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
 </main>
 <nav id="nav" hidden role="tablist"><button role="tab" data-tab="sing">Songs</button><button role="tab" data-tab="queue">Queue</button><button role="tab" data-tab="host">Host</button></nav>
 <div id="toast" role="status" hidden></div>
-<dialog id="ask"><form method="dialog" id="askForm"><h2 id="askTitle" style="margin-top:0;color:#fff"></h2><p id="askText" style="margin-bottom:12px"></p><input id="askName" maxlength="30" placeholder="Name, or names for a duet" aria-label="Who's singing"><div class="btns"><button value="no" formnovalidate>Cancel</button><button class="main" value="yes" id="askYes">Add</button></div></form></dialog>
+<dialog id="ask"><h2 style="margin-top:0;color:#fff">Who's singing?</h2><p id="askText"></p><div class="chips" id="askWho"></div>
+<form id="guestForm" style="display:flex;gap:8px;margin-top:12px"><input id="guest" maxlength="20" placeholder="Someone without a phone" aria-label="Add someone without a phone"><button>Add</button></form>
+<div class="btns"><button type="button" id="askNo">Cancel</button><button type="button" class="main" id="askYes">Add song</button></div></dialog>
+<dialog id="tip"><h2 style="margin-top:0;color:#fff">Full screen on iPhone</h2><p>iPhones don't let web pages go full screen, but this gets rid of the bars:</p><ol style="padding-left:20px;margin-top:10px"><li>Tap the Share button</li><li>Tap Add to Home Screen, then Add</li><li>Open Karaoke from your Home Screen and type the party code from the TV</li></ol><form method="dialog" class="btns"><button class="main">OK</button></form></dialog>
 <dialog id="surprise"><form method="dialog"><h2 style="margin-top:0">How about</h2><p id="supSong" style="font-size:22px;font-weight:700"></p><p id="supArtist"></p><div class="btns"><button type="button" id="supAgain">Another</button><button class="main" value="yes">Find it</button></div><div class="btns"><button value="">Cancel</button></div></form></dialog>
 <script>
 "use strict";
@@ -113,6 +138,8 @@ const store={get(k){try{return localStorage.getItem(k)||mem[k]||""}catch(e){retu
 let device=store.get("device");
 if(!/^[\w-]{16,64}$/.test(device)){device=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");store.set("device",device)}
 let code=(location.hash.slice(1)||store.get("code")).toUpperCase(), token=store.get("token"), name=store.get("name");
+const PICS={mic:"🎤",star:"⭐",rock:"🤘",queen:"👑",cool:"😎",cat:"🐱",dog:"🐶",unicorn:"🦄",alien:"👽",robot:"🤖",ghost:"👻",santa:"🎅"};
+let face=PICS[store.get("face")]?store.get("face"):Object.keys(PICS)[Math.floor(Math.random()*12)],side="",editing=false;
 let state=null, tab="sing", drawn="", lists=null, ours=null, searchNo=0, timer=0;
 
 function el(tag,props,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props||{})){if(k==="class")e.className=v;else if(k in e)e[k]=v;else e.setAttribute(k,v)}e.append(...kids.filter(k=>k!=null));return e}
@@ -127,14 +154,14 @@ async function api(path,body){
   return d}
 async function tryTo(f){try{return await f()}catch(e){toast(e.message)}}
 
-function gate(msg){clearTimeout(timer);state=null;code="";$("gate").hidden=false;$("app").hidden=$("nav").hidden=true;$("gateMsg").textContent=msg||""}
+function gate(msg){clearTimeout(timer);state=null;code="";$("gate").hidden=false;$("app").hidden=$("nav").hidden=$("join").hidden=true;$("gateMsg").textContent=msg||""}
 $("gateForm").onsubmit=e=>{e.preventDefault();code=$("code").value.trim().toUpperCase();if(code)begin()};
 window.onhashchange=()=>{if(location.hash.length>1){code=location.hash.slice(1).toUpperCase();begin()}};
 
 async function begin(){
   if(!code)return gate();
   try{await refresh()}catch(e){if(!$("gate").hidden)return;gate(e.message);return}
-  store.set("code",code);$("gate").hidden=true;$("app").hidden=$("nav").hidden=false;show(tab);
+  store.set("code",code);$("gate").hidden=true;$("joinName").value=name;door();show(tab);
   tryTo(async()=>{lists=(await api("browse")).lists;ours=await api("ours");ideas()});
   poll()}
 function poll(){clearTimeout(timer);timer=setTimeout(async()=>{if(!document.hidden&&code){try{await refresh()}catch(e){if(!code)return;$("me").title=e.message}}poll()},2500)}
@@ -145,15 +172,26 @@ function take(s){state=s;if(token&&!s.host){token="";store.set("token","")}const
 function show(t){tab=t;for(const x of["sing","queue","host"])$("tab-"+x).hidden=x!==t;for(const b of $("nav").children)b.setAttribute("aria-selected",b.dataset.tab===t);scrollTo(0,0);if(state)live()}
 for(const b of $("nav").children)b.onclick=()=>show(b.dataset.tab);
 
-function askName(title,text,yes){return new Promise(done=>{$("askTitle").textContent=title;$("askText").textContent=text;$("askName").value=name;$("askYes").textContent=yes;const d=$("ask");d.returnValue="no";d.onclose=()=>done(d.returnValue==="yes"?$("askName").value.trim():"");d.showModal()})}
-$("askForm").onkeydown=e=>{if(e.key==="Enter"&&e.target===$("askName")){e.preventDefault();$("ask").close("yes")}};
-function setName(n){if(n){name=n;store.set("name",n)}$("me").textContent=name||"Your name"}
-$("me").onclick=async()=>setName(await askName("Your name","It's shown on the TV when it's your turn.","Save"));
+function askWho(song){return new Promise(done=>{
+  const d=$("ask"),picked=new Set([state.me.id]),guests=[];$("askText").textContent=song.title;$("guest").value="";
+  const chips=()=>$("askWho").replaceChildren(...state.players.map(p=>{const on=picked.has(p.id),b=el("button",{type:"button",class:on?"on":"","aria-pressed":on},(PICS[p.face]||"")+" "+(p.id===state.me.id?"Me":p.name));b.onclick=()=>{on?picked.delete(p.id):picked.add(p.id);chips()};return b}),...guests.map(g=>{const b=el("button",{type:"button",class:"on"},g+" ✕");b.onclick=()=>{guests.splice(guests.indexOf(g),1);chips()};return b}));
+  const guest=()=>{const g=$("guest").value.trim();$("guest").value="";if(!g)return;const p=state.players.find(p=>p.name.toLowerCase()===g.toLowerCase());if(p)picked.add(p.id);else if(!guests.includes(g))guests.push(g);chips()};
+  $("guestForm").onsubmit=e=>{e.preventDefault();guest()};
+  $("askNo").onclick=()=>d.close();$("askYes").onclick=()=>{guest();if(!picked.size&&!guests.length)return toast("Pick who's singing");d.returnValue="yes";d.close("yes")};
+  d.returnValue="";d.onclose=()=>done(d.returnValue==="yes"?{people:[...picked],guests}:null);chips();d.showModal()})}
+// Joining: everybody has a name before they can do anything
+function door(){const inside=!!state.me&&!editing;$("join").hidden=inside;$("app").hidden=$("nav").hidden=!inside;$("me").hidden=!state.me;
+  if(state.me)$("me").textContent=(PICS[state.me.face]||"")+" "+state.me.name;
+  if(!inside){$("joinGo").textContent=state.me?"Save":"Join the party";$("joinBack").hidden=!state.me;
+    $("faces").replaceChildren(...Object.entries(PICS).map(([k,f])=>{const b=el("button",{type:"button",class:k===face?"on":"","aria-label":k,"aria-pressed":k===face},f);b.onclick=()=>{face=k;door()};return b}));
+    $("sides").replaceChildren(...(state.teams?["red","blue"].map(t=>{const b=el("button",{type:"button",class:(side||state.me&&state.me.team)===t?"on":""},t==="red"?"Red team":"Blue team");b.onclick=()=>{side=t;door()};return b}):[]))}}
+$("me").onclick=()=>{editing=true;$("joinName").value=state.me.name;face=state.me.face;side=state.me.team;door();scrollTo(0,0)};
+$("joinBack").onclick=()=>{editing=false;door()};
+$("joinForm").onsubmit=e=>{e.preventDefault();tryTo(async()=>{const s=await api("join",{name:$("joinName").value,face,team:side});name=s.me.name;store.set("name",name);store.set("face",s.me.face);editing=false;$("joinName").blur();take(s);door()})};
 
 async function add(song){
-  const who=await askName("Who's singing?",song.title,"Add");if(!who)return;
-  if(!name)setName(who);
-  await tryTo(async()=>{const r=await api("add",{v:song.v,singer:who});toast(r.how==="pending"?"Sent to the host to approve":"Added for "+who);await refresh()})}
+  const who=await askWho(song);if(!who)return;
+  await tryTo(async()=>{const r=await api("add",{v:song.v,people:who.people,guests:who.guests}),asked=who.people.filter(i=>{const p=state.players.find(p=>p.id===i);return p&&p.phone&&i!==state.me.id}).length;toast(r.how==="pending"?"Sent to the host to approve":asked?"Added. We've asked who you picked":"Added to the queue");await refresh()})}
 async function star(song,b){const on=!state.favourites.includes(song.v);await tryTo(async()=>{await api("favourite",{v:song.v,on});b.classList.toggle("on",on);b.textContent=on?"★":"☆";await refresh();ours=await api("ours")})}
 function songRow(s,small){
   const on=state.favourites.includes(s.v);
@@ -183,17 +221,22 @@ async function surprise(){
   $("supAgain").onclick=turn;turn();d.returnValue="";d.onclose=()=>{if(d.returnValue==="yes"){$("q").value=d.dataset.q;search(d.dataset.q)}};d.showModal()}
 const FACES={clap:"👏",heart:"❤️",fire:"🔥",laugh:"😂",party:"🎉"},FACENAMES={clap:"Clap",heart:"Love it",fire:"On fire",laugh:"Laugh",party:"Party"};
 for(const[k,f]of Object.entries(FACES)){const b=el("button",{type:"button","aria-label":FACENAMES[k]},f);b.onclick=()=>{api("react",{r:k}).catch(e=>toast(e.message))};$("react").append(b)}
-let told="",voted="";
+let told="",voted="",asked="";
 function buzz(p){if(navigator.vibrate)try{navigator.vibrate(p)}catch(e){}}
 function live(){
-  const s=state,singing=s.now&&!s.now.random,t=$("turn");
+  const s=state;$("invites").replaceChildren(...s.invites.map(i=>{const say=yes=>()=>tryTo(async()=>{await api("answer",{id:i.id,yes});await refresh()});const y=el("button",{type:"button",class:"main"},"Yes!"),n=el("button",{type:"button"},"No thanks");y.onclick=say(true);n.onclick=say(false);const d=el("div",{class:"btns",style:"display:flex;gap:10px;margin-top:10px"},n,y);[n,y].forEach(b=>b.style.flex="1");return el("div",{class:"vote",style:"margin:8px 0;outline:2px solid var(--gold)"},el("b",{},i.by+" wants you to sing with them"),el("div",{},i.title),d)}));
+  const newest=s.invites.map(i=>i.id).join();if(newest!==asked){if(newest.length>asked.length)buzz([200,100,200]);asked=newest}
+  $("scores").hidden=!s.scores;if(s.scores)$("scores").replaceChildren(el("span",{class:"red"},"Red "+s.scores.red),el("span",{class:"blue"},"Blue "+s.scores.blue));
+  const ch=s.now&&s.now.challenge;$("challenge").hidden=!ch;if(ch)$("challenge").textContent="Challenge: "+ch;
+  $("noise").hidden=!s.meter;$("buzz").hidden=!(s.buzzer&&s.me&&!s.me.buzzed&&!s.now?.mine);
+  const singing=s.now&&!s.now.random,t=$("turn");
   const key=singing&&s.now.mine?"now"+s.now.id:s.queue.length&&s.queue[0].mine&&singing?"next"+s.queue[0].id:"";
   if(key!==told){told=key;t.hidden=true;if(key){void t.offsetWidth;t.hidden=false;t.textContent=key.startsWith("now")?"It's your turn, "+s.now.singer+"!":"You're up next, "+s.queue[0].singer+"!";buzz(key.startsWith("now")?[400,150,400,150,400]:[300,150,300])}
     document.title=key?(key.startsWith("now")?"Your turn!":"You're next!"):"ClearKaraoke"}
   $("react").hidden=!s.reactions;
   const v=s.vote,box=$("vote");box.hidden=!v||v.mine;
   if(v&&!v.mine){const k=v.id+v.yours;if(k!==voted){voted=k;const st=el("div",{class:"stars"});for(let n=1;n<=5;n++){const b=el("button",{type:"button",class:n<=v.yours?"on":"","aria-label":n+(n===1?" star":" stars")},n<=v.yours?"★":"☆");b.onclick=()=>tryTo(async()=>{await api("vote",{id:v.id,stars:n});await refresh()});st.append(b)}
-    box.replaceChildren(el("div",{},v.yours?"Your stars for "+v.singer:"How was "+v.singer+"?"),st)}}
+    box.replaceChildren(el("div",{},v.yours?"You gave "+v.singer+" "+v.yours+" out of 5":"How was "+v.singer+"?"),st)}}
   if(night!==s.sung+"/"+s.over+(tab==="queue"?Math.floor(Date.now()/15000):"")){night=s.sung+"/"+s.over+(tab==="queue"?Math.floor(Date.now()/15000):"");tonight()}}
 let night="";
 async function tonight(){
@@ -204,27 +247,39 @@ async function tonight(){
       out.push(el("h2",{},"Sung tonight"),...n.songs.map((x,i)=>el("div",{class:"row"},el("span",{class:"n"},String(i+1)),el("div",{},x.singer,el("small",{},x.title+(x.votes?" · "+x.stars+" out of 5":""))))),el("div",{style:"margin-top:14px"},btn()));
       if(n.over)w.replaceChildren(el("b",{},n.star?"Star of the night: "+n.star.singer+"!":"That's a wrap!"),el("div",{style:"margin-top:10px"},btn()))}
     w.hidden=!(n.over&&n.songs.length);$("tonight").replaceChildren(...out)}catch(e){night=""}}
+let shownTeams;
 const host=b=>tryTo(async()=>take(await api("host/do",b)));
 function tool(label,text,f){const b=el("button",{type:"button","aria-label":label,title:label},text);b.onclick=f;return b}
 function draw(){
   const s=state;
+  if(!s.me||editing){if(!s.me)editing=false;if($("join").hidden||s.teams!==shownTeams)door();shownTeams=s.teams;if(!s.me)return}else door();
   $("now").replaceChildren(s.now?el("div",{class:"now"},el("small",{},s.paused?"Paused":s.now.random?"Nobody's singing":"Singing now"),el("b",{},s.now.random?"Random song. Add yours to take over!":s.now.singer),el("div",{},s.now.title)):el("div",{class:"now"},el("small",{},s.held&&s.queue.length?"Paused by the host":"Nobody's singing"),s.queue.length?"The next song is on its way":"Add a song to get started"));
   $("pendingBox").replaceChildren(...(s.pending.length?[el("h2",{},"Waiting for the host"),...s.pending.map(e=>{const t=el("div",{class:"tools"});if(s.host)t.append(tool("Approve","Approve",()=>host({do:"approve",id:e.id})));t.append(tool("Remove",s.host?"Say no":"Remove",()=>drop(e)));return el("div",{class:"row"+(e.mine?" mine":"")},el("div",{},el("span",{class:"who"},e.singer),el("small",{},e.title),t))})]:[]));
   $("qh").textContent=s.queue.length?"Up next ("+s.queue.length+")":"Up next";
   $("queue").replaceChildren(...(s.queue.length?s.queue.map((e,i)=>{
     const wait=i+(s.now&&!s.now.random?1:0),t=el("div",{class:"tools"});
     if(s.host)t.append(tool("Sing next","Next",()=>host({do:"top",id:e.id})),tool("Move up","↑",()=>host({do:"up",id:e.id})),tool("Move down","↓",()=>host({do:"down",id:e.id})));
-    if(s.host||e.mine)t.append(tool("Remove","Remove",()=>drop(e)));
-    return el("div",{class:"row"+(e.mine?" mine":"")},el("span",{class:"n"},String(i+1)),el("div",{},el("span",{class:"who"},e.singer+(e.dare?" (dare!)":"")),el("small",{},e.title+(wait?" · about "+wait*4+" min":" · next")),t.children.length?t:null))}):[el("p",{class:"empty"},"No songs waiting.")]));
+    if(s.host||e.own)t.append(tool("Remove","Remove",()=>drop(e)));else if(e.mine)t.append(tool("Drop out","Drop out",()=>tryTo(async()=>{await api("answer",{id:e.id,yes:false});await refresh()})));
+    return el("div",{class:"row"+(e.mine?" mine":"")},el("span",{class:"n"},String(i+1)),el("div",{},el("span",{class:"who"},e.singer+(e.dare?" (dare!)":"")),el("small",{},e.title+(e.asking.length&&e.asking.join()!==e.singer?" · asked "+e.asking.join(", "):"")+(wait?" · about "+wait*4+" min":" · next")),t.children.length?t:null))}):[el("p",{class:"empty"},"No songs waiting.")]));
   live();
   $("q").placeholder=s.locked&&!s.host?"The host has stopped requests":"Song or artist";
   $("pinForm").hidden=s.host;$("hostBox").hidden=!s.host;
   if(s.host){
-    $("ctl").replaceChildren(...[["Carry on","carry_on",s.held],["Skip","skip",!!s.now],[s.paused?"Play":"Pause","pause",!!s.now],["Restart","restart",!!s.now],["Quieter","quieter",true],["Louder","louder",true]].map(([l,d,on])=>{const b=tool(l,l,()=>host({do:d}));b.disabled=!on;return b}));
+    $("ctl").replaceChildren(...[["Carry on","carry_on",s.held],["Skip","skip",!!s.now],[s.counting?"Start now":s.paused?"Play":"Pause","pause",!!s.now],["Restart","restart",!!s.now&&!s.counting],["Quieter","quieter",true],["Louder","louder",true]].map(([l,d,on])=>{const b=tool(l,l,()=>host({do:d}));b.disabled=!on;return b}));
     document.querySelectorAll("[data-opt]").forEach(i=>i.checked=s.options[i.dataset.opt]);
+    $("shuffle").hidden=!s.options.teams;
+    $("wheelOpt").replaceChildren(...["Never","Now and then","Every song"].map((t,n)=>{const b=tool(t,t,()=>host({do:"option",name:"wheel",value:n}));if(s.options.wheel===n)b.className="main";b.setAttribute("aria-pressed",s.options.wheel===n);return b}));
+    $("people").replaceChildren(...(s.players.length?s.players.map(p=>{const t=el("div",{class:"tools",style:"margin:0;flex:none"},tool("Rename "+p.name,"Rename",()=>{const n=prompt("New name",p.name);if(n)host({do:"rename",id:p.id,name:n})}),tool("Remove "+p.name,"Remove",()=>{if(confirm("Remove "+p.name+", and their songs?"))host({do:"send_away",id:p.id})}));return el("div",{class:"row"},el("div",{},(PICS[p.face]||"")+" ",el("span",{class:p.team},p.name),p.phone?null:el("small",{},"No phone")),t)}):[el("p",{class:"empty"},"Nobody has joined yet.")]));
     $("limit").replaceChildren(...[1,2,3,5,10,0].map(n=>{const b=tool(n?n+" songs":"No limit",n||"No limit",()=>host({do:"option",name:"limit",value:n}));if(s.options.limit===n)b.className="main";b.setAttribute("aria-pressed",s.options.limit===n);return b}))}}
 function drop(e){if(confirm("Remove "+e.title+" ("+e.singer+")?"))tryTo(async()=>{await api("remove",{id:e.id});await refresh()})}
 document.querySelectorAll("[data-opt]").forEach(i=>i.onchange=()=>host({do:"option",name:i.dataset.opt,value:i.checked}));
+$("wheel").onclick=()=>tryTo(async()=>{take(await api("host/do",{do:"wheel"}));toast("The wheel spins before the next song")});
+$("shuffle").onclick=()=>host({do:"shuffle"});
+// Noise: taps are gathered up and sent a few times a second
+let taps=0,sending=0;
+$("noise").onpointerdown=()=>{taps++;if(!sending)sending=setTimeout(send,150)};
+async function send(){const n=taps;taps=0;try{const r=await api("noise",{taps:n});$("noise").firstElementChild.style.width=r.level+"%";if(r.level>=100)buzz([100,50,100,50,400])}catch(e){}sending=taps?setTimeout(send,250):0;if(!sending)setTimeout(()=>{if(!sending)$("noise").firstElementChild.style.width="0"},2500)}
+$("buzz").onclick=()=>{if(confirm("Use your golden buzzer? You only get one tonight!"))tryTo(async()=>{await api("buzz",{});buzz(500);await refresh()})};
 $("dare").onclick=()=>tryTo(async()=>{$("dare").disabled=true;try{take(await api("host/do",{do:"dare"}));const d=[...state.queue].reverse().find(e=>e.dare);toast(d?d.singer+" has to sing "+d.title:"Dare added")}finally{$("dare").disabled=false}});
 $("clear").onclick=()=>{if(confirm("Remove every song from the queue?"))host({do:"clear"})};
 $("pinForm").onsubmit=e=>{e.preventDefault();tryTo(async()=>{token=(await api("host/login",{pin:$("pin").value.trim()})).token;store.set("token",token);$("pin").value="";$("pin").blur();await refresh()})};
@@ -233,8 +288,11 @@ const root=document.documentElement;
 if(document.fullscreenEnabled&&root.requestFullscreen){
   const enter=()=>{if(!document.fullscreenElement)root.requestFullscreen({navigationUI:"hide"}).catch(()=>{})};
   $("full").hidden=false;$("full").onclick=()=>document.fullscreenElement?document.exitFullscreen():enter();
-  if(matchMedia("(pointer:coarse)").matches)addEventListener("click",e=>{if(!e.target.closest("#full"))enter()},{once:true,capture:true})}
-setName();begin();
+  if(matchMedia("(pointer:coarse)").matches){// after that only the button turns it off for good: a question box can end it too
+    let done=false;$("full").addEventListener("click",()=>{done=!!document.fullscreenElement});
+    addEventListener("click",e=>{if(!done&&!e.target.closest("#full"))enter()},true)}}
+else if(/iPhone|iPod/.test(navigator.userAgent)&&!navigator.standalone){$("full").hidden=false;$("full").onclick=()=>$("tip").showModal()}
+begin();
 </script>
 </body>
 </html>

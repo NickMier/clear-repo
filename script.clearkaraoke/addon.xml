@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="script.clearkaraoke" name="ClearKaraoke" version="1.2.0" provider-name="Nick">
+<addon id="script.clearkaraoke" name="ClearKaraoke" version="1.3.0" provider-name="Nick">
     <requires>
         <import addon="xbmc.python" version="3.0.1"/>
         <import addon="plugin.video.clearyoutube" version="1.0.1"/>
@@ -14,7 +14,7 @@
         <platform>all</platform>
         <license>GPL-3.0-only</license>
         <source>https://github.com/NickMier/clear-repo</source>
-        <news>ClearKaraoke 1.2.0: claps and hearts from phones float up the TV, an alert when you are up next, star votes and a star of the night, surprise songs and dares, a big QR code when nobody is singing, party recap, party code always under the QR code. ClearKaraoke 1.1.0: share favourites and sung before between TVs through the ClearSync folder (Host controls, off until you turn it on); random songs while nobody is singing; Enter button when typing a singer; bigger QR code; a name instead of the IP address under it. ClearKaraoke 1.0.1: the host PIN stays hidden until you choose to show it, icon glow matches the other Clear add-ons. ClearKaraoke 1.0.0: first version.</news>
+        <news>ClearKaraoke 1.3.0: join with your name before singing and pick who sings with you, crowd meter, golden buzzer, wheel of doom, Red against Blue, the QR code shrinks while the words are on, and Play on the remote starts the song during the countdown. ClearKaraoke 1.2.0: claps and hearts from phones float up the TV, an alert when you are up next, star votes and a star of the night, surprise songs and dares, a big QR code when nobody is singing, party recap, party code always under the QR code. ClearKaraoke 1.1.0: share favourites and sung before between TVs through the ClearSync folder (Host controls, off until you turn it on); random songs while nobody is singing; Enter button when typing a singer; bigger QR code; a name instead of the IP address under it. ClearKaraoke 1.0.1: the host PIN stays hidden until you choose to show it, icon glow matches the other Clear add-ons. ClearKaraoke 1.0.0: first version.</news>
         <assets>
             <icon>resources/clearkaraoke-icon-2.png</icon>
             <fanart>resources/clearkaraoke-fanart.jpg</fanart>

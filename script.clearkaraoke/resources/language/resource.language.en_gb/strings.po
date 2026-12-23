@@ -46,3 +46,19 @@ msgstr ""
 msgctxt "#32006"
 msgid "Name shown under the QR code (set it up in your DNS)"
 msgstr ""
+
+msgctxt "#32007"
+msgid "QR code while the words are on"
+msgstr ""
+
+msgctxt "#32020"
+msgid "Small and see-through"
+msgstr ""
+
+msgctxt "#32021"
+msgid "Small"
+msgstr ""
+
+msgctxt "#32022"
+msgid "Full size"
+msgstr ""

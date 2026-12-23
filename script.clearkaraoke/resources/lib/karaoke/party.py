@@ -8,6 +8,8 @@ import secrets
 import threading
 import time
 
+from .crowd import MAX_GROUP, Crowd
+
 OPTIONS = {
     "locked": False,  # no new songs from phones
     "approve": False,  # the host says yes to each phone request first
@@ -15,6 +17,10 @@ OPTIONS = {
     "random": True,  # a random song while nobody is waiting to sing
     "votes": True,  # phones give each song 1 to 5 stars
     "reactions": True,  # claps and hearts from phones float up the TV
+    "meter": True,  # everybody taps to fill the crowd meter
+    "buzzer": True,  # one golden buzzer each a night
+    "teams": False,  # red against blue
+    "wheel": 1,  # wheel of doom before a song: 0 never, 1 now and then, 2 always
     "limit": 3,  # songs waiting per phone (0 = no limit)
 }
 MAX_QUEUE = 200
@@ -34,7 +40,9 @@ def tidy(text, longest=80):
     return " ".join(text.replace("[", "(").replace("]", ")").split())[:longest].strip()
 
 
-class Party:
+class Party(Crowd):
+    Error, clean = PartyError, staticmethod(tidy)
+
     def __init__(self, folder):
         self.lock = threading.RLock()
         self.folder = folder
@@ -66,6 +74,7 @@ class Party:
         self.filler = None  # the random song that is on while nobody sings
         self.held = False  # nothing starts by itself until someone carries on
         self.version = 0
+        self._crowd_begins()
 
     # -- files ------------------------------------------------------------
     def _read(self, name, default):
@@ -92,33 +101,41 @@ class Party:
     # -- queue ------------------------------------------------------------
     @staticmethod
     def _who(entry):
-        return entry["singer"].casefold()
+        """Everybody in the song, asked or already in."""
+        return set(entry["singers"] + entry["asking"])
 
     def _insert(self, entry):
         """At the end, or with turns on: after everyone who has had as many goes, before anyone's extra go."""
         if not self.options["turns"]:
             self.queue.append(entry)
             return
-        seen = {self._who(self.current): 1} if self.current else {}
+        # A group counts as a go for everybody in it, and waits its turn behind whoever has had the most
+        seen = collections.Counter(self._who(self.current) if self.current else ())
         rounds = []
         for waiting in self.queue:
-            who = self._who(waiting)
-            rounds.append(seen.get(who, 0))
-            seen[who] = seen.get(who, 0) + 1
-        mine = seen.get(self._who(entry), 0)
-        own_last = max((i for i, w in enumerate(self.queue) if self._who(w) == self._who(entry)), default=-1)
+            rounds.append(max((seen[p] for p in self._who(waiting)), default=0))
+            seen.update(self._who(waiting))
+        mine = max((seen[p] for p in self._who(entry)), default=0)
+        own_last = max((i for i, w in enumerate(self.queue) if self._who(w) & self._who(entry)), default=-1)
         for i in range(own_last + 1, len(self.queue)):
             if rounds[i] > mine:
                 self.queue.insert(i, entry)
                 return
         self.queue.append(entry)
 
-    def add(self, song, singer, owner, host=False, dare=False):
-        """Returns 'queued' or 'pending'."""
-        singer = tidy(singer, 30)
-        if not singer:
-            raise PartyError("Type who's singing first.")
+    def add(self, song, singer, owner, host=False, dare=False, people=None):
+        """singer: a name, or people: the ids of everybody in the song. People with a phone of their own are asked
+        first, unless they are standing at the TV (owner "tv"). Returns 'queued' or 'pending'."""
         with self.lock:
+            if people is None:
+                people = [self.person(singer)]
+            people = [p for p in dict.fromkeys(people) if p in self.players]
+            if not people:
+                raise PartyError("Pick who's singing first.")
+            if len(people) > MAX_GROUP:
+                raise PartyError("That's too many for one song. Up to %d can sing together." % MAX_GROUP)
+            me = self.player(owner)
+            asking = [p for p in people if owner != "tv" and self.players[p]["device"] and self.players[p] is not me]
             waiting = self.queue + self.pending
             if not host:
                 if self.options["locked"]:
@@ -128,10 +145,13 @@ class Party:
                     raise PartyError(f"You already have {limit} song{'s' if limit != 1 else ''} waiting. Sing one first!")
             if len(waiting) >= MAX_QUEUE:
                 raise PartyError("The queue is full.")
-            if any(e["v"] == song["v"] and self._who(e) == singer.casefold() for e in waiting):
-                raise PartyError(f"{singer} already has that song in the queue.")
+            if any(e["v"] == song["v"] and self._who(e) == set(people) for e in waiting):
+                raise PartyError("That song is in the queue already.")
             entry = {"id": secrets.token_hex(4), "v": song["v"], "title": song["title"],
-                     "channel": song.get("channel", ""), "singer": singer, "owner": owner, "dare": dare}
+                     "channel": song.get("channel", ""), "singer": "", "owner": owner, "dare": dare,
+                     "singers": [p for p in people if p not in asking], "asking": asking,
+                     "by": me["name"] if me else "The host"}
+            self._label(entry)
             self._changed()
             if self.options["approve"] and not host:
                 self.pending.append(entry)
@@ -179,7 +199,11 @@ class Party:
         if name not in OPTIONS:
             raise PartyError("No such option.")
         with self.lock:
-            self.options[name] = max(0, min(20, int(value))) if name == "limit" else bool(value)
+            was = self.options[name]
+            most = {"limit": 20, "wheel": 2}.get(name)
+            self.options[name] = max(0, min(most, int(value))) if most else bool(value)
+            if name == "teams" and value and not was:
+                self.shuffle_teams()
             self._save_options()
             self._changed()
 
@@ -205,6 +229,8 @@ class Party:
     def take_next(self):
         with self.lock:
             self.current = self.queue.pop(0) if self.queue else None
+            if self.current:
+                self._energy = 0.0
             self._changed()
             return self.current
 
@@ -221,11 +247,13 @@ class Party:
             if self.current and sung:
                 e = self.current
                 self.vote_on = e
-                self.night["songs"].append({k: e[k] for k in ("id", "v", "title", "singer")})
+                self.night["songs"].append(dict(
+                    {k: e[k] for k in ("id", "v", "title", "singer")}, teams=self.teams_of(e),
+                    meter=e.get("meter", 0), buzzers=e.get("buzzers", [])))
                 self._save_night()
                 self.sung = [{"v": e["v"], "title": e["title"], "channel": e["channel"], "singer": e["singer"],
                               "at": int(time.time())}] + [
-                    s for s in self.sung if not (s["v"] == e["v"] and s["singer"].casefold() == self._who(e))]
+                    s for s in self.sung if not (s["v"] == e["v"] and s["singer"].casefold() == e["singer"].casefold())]
                 del self.sung[KEEP_SUNG:]
                 self._write("sung.json", self.sung)
             self.current = None
@@ -242,7 +270,8 @@ class Party:
         with self.lock:
             if not self.options["votes"] or not self.vote_on or self.vote_on["id"] != entry_id:
                 raise PartyError("Voting for that song has closed.")
-            if self.vote_on["owner"] == device:
+            me = self.player(device)
+            if me["id"] in self.vote_on["singers"] if me else self.vote_on["owner"] == device:
                 raise PartyError("You can't vote for your own song!")
             if stars not in (1, 2, 3, 4, 5):
                 raise PartyError("Give it 1 to 5 stars.")
@@ -278,7 +307,8 @@ class Party:
                 score = (average * count + 3) / (count + 1)
                 if count and (best is None or score > best[0]):
                     best = (score, song)
-            return {"at": self.night["at"], "songs": songs, "star": best[1] if best else None, "over": self.over}
+            return {"at": self.night["at"], "songs": songs, "star": best[1] if best else None, "over": self.over,
+                    "scores": self.scores()}
 
     def _save_night(self):
         night = self.tonight()
@@ -293,14 +323,12 @@ class Party:
             return self.tonight()
 
     def to_dare(self):
-        """Someone who is here tonight, rather not one who is waiting to sing already."""
+        """The id of someone who is here, rather not one who is waiting to sing already."""
         with self.lock:
-            here = {s["singer"].casefold(): s["singer"] for s in self.night["songs"] + self.queue
-                    + ([self.current] if self.current else [])}
-            busy = {self._who(e) for e in self.queue + ([self.current] if self.current else [])}
-            free = [name for who, name in here.items() if who not in busy] or list(here.values())
+            busy = set().union(*(self._who(e) for e in self.queue + ([self.current] if self.current else [])))
+            free = [p for p in self.players if p not in busy] or list(self.players)
             if not free:
-                raise PartyError("Nobody has sung yet, so there's nobody to dare.")
+                raise PartyError("Nobody has joined yet, so there's nobody to dare.")
             return secrets.choice(free)
 
     # -- songs people know -------------------------------------------------
@@ -381,10 +409,10 @@ class Party:
         return None
 
     def singers(self):
-        """Names already used: tonight's first, then from earlier parties."""
+        """Names to pick from on the TV: whoever is here first, then people from earlier parties."""
         with self.lock:
-            names = [e["singer"] for e in ([self.current] if self.current else []) + self.queue]
-            out = {}
-            for name in names + [s["singer"] for s in self.sung]:
-                out.setdefault(name.casefold(), name)
-            return list(out.values())[:30]
+            out = {p["name"].casefold(): p["name"] for p in self.players.values()}
+            for name in (s["singer"] for s in self.sung):
+                if " & " not in name:
+                    out.setdefault(name.casefold(), name)
+            return list(out.values())[:40]

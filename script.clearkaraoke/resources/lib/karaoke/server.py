@@ -91,24 +91,38 @@ class Server:
     def state(self, device, host):
         p = self.party
         with p.lock:
+            me = p.player(device)
+
             def show(e):
-                return {"id": e["id"], "dare": bool(e.get("dare")), "v": e["v"], "title": e["title"], "singer": e["singer"],
-                        "mine": bool(device) and e["owner"] == device}
+                singing = bool(me) and me["id"] in e.get("singers", ())
+                return {"own": bool(device) and e["owner"] == device, "challenge": e.get("challenge", ""),
+                        "asking": [p.players[i]["name"] for i in e.get("asking", ()) if i in p.players],
+                        "id": e["id"], "dare": bool(e.get("dare")), "v": e["v"], "title": e["title"], "singer": e["singer"],
+                        "mine": singing}
 
             out = {
                 "now": show(p.current) if p.current else dict(show(p.filler), random=True) if p.filler else None,
-                "paused": self.control.paused(), "held": p.held,
+                "paused": self.control.paused(), "counting": self.control.counting(), "held": p.held,
                 "queue": [show(e) for e in p.queue],
                 "pending": [show(e) for e in p.pending if host or e["owner"] == device],
                 "favourites": [f["v"] for f in p.favourites],
                 "locked": p.options["locked"], "host": host,
                 "reactions": p.options["reactions"] and self.control.playing and not p.over,
+                "me": {k: me[k] for k in ("id", "name", "face", "team", "buzzed")} if me else None,
+                "players": [dict({k: q[k] for k in ("id", "name", "face", "team")}, phone=bool(q["device"]))
+                            for q in p.players.values()],
+                "invites": [{"id": e["id"], "title": e["title"], "by": e["by"]} for e in p.queue + p.pending + ([p.current] if p.current else [])
+                            if me and me["id"] in e["asking"]],
+                "scores": p.scores(), "teams": p.options["teams"],
+                "meter": p.options["meter"] and self.control.playing and bool(p.current),
+                "buzzer": p.options["buzzer"] and self.control.playing and bool(p.current),
                 "vote": None, "over": p.over, "sung": len(p.night["songs"]),
             }
+            out["pending"] = out["pending"][:50]
             on = p.vote_on
             if on and p.options["votes"]:
                 out["vote"] = {"id": on["id"], "singer": on["singer"], "title": on["title"],
-                               "mine": bool(device) and on["owner"] == device,
+                               "mine": me["id"] in on["singers"] if me else False,
                                "yours": p.votes.get(on["id"], {}).get(device, 0)}
             if host:
                 out["options"] = dict(p.options)
@@ -132,6 +146,14 @@ class Server:
             p.clear()
         elif action == "option":
             p.set_option(str(body.get("name")), body.get("value") or 0)
+        elif action == "rename":
+            p.rename(entry, body.get("name"))
+        elif action == "send_away":
+            p.send_away(entry)
+        elif action == "shuffle":
+            p.shuffle_teams()
+        elif action == "wheel":
+            p.wheel_next = True
         elif action == "dare":
             self.control.dare()
         elif action in ("skip", "pause", "restart", "carry_on", "louder", "quieter"):
@@ -226,19 +248,37 @@ class _Handler(BaseHTTPRequestHandler):
         app, body = self.app, json.loads(raw or b"{}")
         if not isinstance(body, dict):
             raise ValueError
-        if path == "/api/add":
-            device = self._device()
+        device = self._device()
+        if path == "/api/join":
             if not device:
                 raise ValueError
-            return {"how": app.party.add(app.song(str(body.get("v"))), body.get("singer"), device, self._host())}
+            app.party.join(device, body.get("name"), str(body.get("face")), str(body.get("team")))
+            return app.state(device, self._host())
+        if path in ("/api/add", "/api/react", "/api/vote", "/api/answer", "/api/noise", "/api/buzz"):
+            if not app.party.player(device):
+                raise PartyError("Join the party first.")
+        if path == "/api/add":
+            song, people, guests = app.song(str(body.get("v"))), body.get("people"), body.get("guests") or []
+            if not isinstance(people, list) or not isinstance(guests, list) or len(people) + len(guests) > 20:
+                raise ValueError
+            if app.party.options["locked"] and not self._host():
+                raise PartyError("The host isn't taking any more songs just now.")
+            people = [str(p) for p in people] + [app.party.person(g) for g in guests]
+            return {"how": app.party.add(song, None, device, self._host(), people=people)}
         if path == "/api/react":
-            if self._device() and app.control.playing:
-                app.party.react(str(body.get("r")), self._device())
+            if app.control.playing:
+                app.party.react(str(body.get("r")), device)
             return {}
         if path == "/api/vote":
-            if not self._device():
-                raise ValueError
-            app.party.vote(str(body.get("id")), self._device(), body.get("stars"))
+            app.party.vote(str(body.get("id")), device, body.get("stars"))
+            return {}
+        if path == "/api/answer":
+            app.party.answer(str(body.get("id")), device, body.get("yes") is True)
+            return {}
+        if path == "/api/noise":
+            return {"level": app.party.noise(device, body.get("taps") or 0) if app.control.playing else 0}
+        if path == "/api/buzz":
+            app.party.buzz(device)
             return {}
         if path == "/api/remove":
             app.party.remove(str(body.get("id")), self._device(), self._host())

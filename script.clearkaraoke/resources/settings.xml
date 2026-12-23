@@ -14,6 +14,12 @@
 					<default>true</default>
 					<control type="toggle"/>
 				</setting>
+				<setting id="qr_style" type="integer" label="32007" help="">
+					<level>0</level>
+					<default>0</default>
+					<constraints><options><option label="32020">0</option><option label="32021">1</option><option label="32022">2</option></options></constraints>
+					<control type="list" format="string"><heading>32007</heading></control>
+				</setting>
 				<setting id="name" type="string" label="32006" help="">
 					<level>0</level>
 					<default>clearkaraoke</default>
