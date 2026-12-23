@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="script.clearkaraoke" name="ClearKaraoke" version="1.0.0" provider-name="Nick">
+<addon id="script.clearkaraoke" name="ClearKaraoke" version="1.0.1" provider-name="Nick">
     <requires>
         <import addon="xbmc.python" version="3.0.1"/>
         <import addon="plugin.video.clearyoutube" version="1.0.1"/>
@@ -14,9 +14,9 @@
         <platform>all</platform>
         <license>GPL-3.0-only</license>
         <source>https://github.com/NickMier/clear-repo</source>
-        <news>ClearKaraoke 1.0.0: first version.</news>
+        <news>ClearKaraoke 1.0.1: the host PIN stays hidden until you choose to show it, icon glow matches the other Clear add-ons. ClearKaraoke 1.0.0: first version.</news>
         <assets>
-            <icon>resources/clearkaraoke-icon.png</icon>
+            <icon>resources/clearkaraoke-icon-2.png</icon>
             <fanart>resources/clearkaraoke-fanart.jpg</fanart>
         </assets>
     </extension>

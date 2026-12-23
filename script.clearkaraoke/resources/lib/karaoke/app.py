@@ -211,7 +211,7 @@ class Home(xbmcgui.WindowXML):
                 rows.append(("Approve: %s - %s" % (e["singer"], e["title"]), lambda e=e: self._decide(e)))
             on = {True: "On", False: "Off"}
             rows += [
-                ("Host PIN for phones: %s" % p.pin, self._pin),
+                ("Host PIN for phones: hidden", self._pin),
                 ("Take turns fairly: %s" % on[o["turns"]], lambda: p.set_option("turns", not o["turns"])),
                 ("Approve requests first: %s" % on[o["approve"]], lambda: p.set_option("approve", not o["approve"])),
                 ("Stop new requests: %s" % on[o["locked"]], lambda: p.set_option("locked", not o["locked"])),
@@ -232,6 +232,11 @@ class Home(xbmcgui.WindowXML):
             self.party.remove(entry["id"], host=True)
 
     def _pin(self):
+        choice = xbmcgui.Dialog().select("Host PIN for phones", ["Show the PIN", "Change the PIN"])
+        if choice == 0:
+            xbmcgui.Dialog().ok("Host PIN for phones", "[B]%s[/B]" % self.party.pin)
+        if choice != 1:
+            return
         pin = xbmcgui.Dialog().input("New host PIN (4 to 8 numbers)", type=xbmcgui.INPUT_NUMERIC)
         if pin:
             self.party.set_pin(pin)

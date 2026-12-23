@@ -226,7 +226,7 @@ class _Handler(BaseHTTPRequestHandler):
                 raise PartyError("Too many wrong PINs. Wait five minutes.")
             if not same(body.get("pin"), app.party.pin):
                 app.pin_tries.failed(who)
-                raise PartyError("That's not the PIN. It's on the TV under Host controls.")
+                raise PartyError("That's not the PIN. It's on the TV under Host controls, Host PIN.")
             token = secrets.token_urlsafe(24)
             app.hosts.add(token)
             return {"token": token}
