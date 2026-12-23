@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.cleariplayer" name="Clear iPlayer" version="1.0.1" provider-name="Nick (based on iPlayer WWW by CaptainT, Cas, ihurst, primaeval)">
+<addon id="plugin.video.cleariplayer" name="CleariPlayer" version="1.0.2" provider-name="Nick (based on iPlayer WWW by CaptainT, Cas, ihurst, primaeval)">
   <requires>
     <import addon="xbmc.python" version="3.0.0"/>
     <import addon="script.module.requests" version="2.7.0"/>
@@ -23,6 +23,6 @@
             <icon>resources/icon.png</icon>
             <fanart>resources/fanart.jpg</fanart>
         </assets>
-    <news>Clear iPlayer 1.0.1: search suggests programme names as you type. Clear iPlayer 1.0.0: forked from iPlayer WWW 4.1.4. New add-on ID, updates via Clear Repo.</news>
+    <news>CleariPlayer 1.0.2: name tidied up. CleariPlayer 1.0.1: search suggests programme names as you type. CleariPlayer 1.0.0: forked from iPlayer WWW 4.1.4. New add-on ID, updates via ClearRepo.</news>
   </extension>
 </addon>
