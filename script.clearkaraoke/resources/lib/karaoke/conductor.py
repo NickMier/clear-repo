@@ -2,6 +2,7 @@
 """Runs the singing: announces the next singer, plays the song, keeps the QR code over it, tries another
 version when a video won't play, and moves on."""
 import json
+import random
 import threading
 import time
 
@@ -11,6 +12,7 @@ import xbmcgui
 from . import youtube as yt
 
 FULLSCREEN = 12005
+FILL_AFTER = 30  # quiet seconds before a random song
 START_WAIT = 45  # seconds for a video to start before trying another
 BACK = (9, 10, 92)
 
@@ -87,9 +89,9 @@ class Overlay:
             def box(x, y, w, h):
                 return int(x * k), int(y * k), int(w * k), int(h * k)
 
-            back = xbmcgui.ControlImage(*box(1652, 36, 232, 268), self.white, 0, "D00B1026")
-            code = xbmcgui.ControlImage(*box(1668, 52, 200, 200), self.qr)
-            self.label = xbmcgui.ControlLabel(*box(1656, 256, 224, 44), "", "font12", "FFFFFFFF", alignment=6)
+            back = xbmcgui.ControlImage(*box(1602, 36, 282, 318), self.white, 0, "D00B1026")
+            code = xbmcgui.ControlImage(*box(1618, 52, 250, 250), self.qr)
+            self.label = xbmcgui.ControlLabel(*box(1606, 306, 274, 44), "", "font12", "FFFFFFFF", alignment=6)
             self.controls = [back, code, self.label]
             window.addControls(self.controls)
             self.text = None
@@ -107,10 +109,14 @@ class Overlay:
 
 
 class Conductor(xbmc.Player):
-    def __init__(self, party, youtube, addon_path, options):
+    def __init__(self, party, youtube, addon_path, options, ideas=()):
         super().__init__()
         self.party, self.youtube, self.path, self.options = party, youtube, addon_path, options
         self.qr = self.white = ""
+        self.ideas = list(ideas)  # searches for random songs
+        self.bag = []  # shuffled ideas not used yet, so nothing repeats until all have had a go
+        self.quiet_since = time.time()
+        self.no_random = False  # Stop was pressed on a random song: none until someone has sung
         self.user_busy = lambda: False  # someone is choosing a song on the TV
         self.stopping = threading.Event()
         self.event = None  # started / ended / stopped / error
@@ -144,7 +150,7 @@ class Conductor(xbmc.Player):
         return self.playing and self.is_paused
 
     def skip(self):
-        if self.party.current:
+        if self.party.current or self.party.filler:
             self.skipping = True
             if self.playing:
                 self.stop()
@@ -159,6 +165,15 @@ class Conductor(xbmc.Player):
 
     def carry_on(self):
         self.party.hold(False)
+
+    def random_on(self):
+        self.no_random = False
+        self.quiet_since = 0
+        self.party.hold(False)
+
+    def touched(self):
+        """Someone is using the remote: not a quiet moment."""
+        self.quiet_since = max(self.quiet_since, time.time())
 
     def louder(self):
         rpc("Application.SetVolume", volume="increment")
@@ -183,14 +198,60 @@ class Conductor(xbmc.Player):
         overlay = Overlay(self.qr, self.white)
         while not self.stopping.wait(0.4):
             try:
-                if self.party.held or not self.party.queue or self.user_busy() or self.isPlaying():
+                if self.user_busy() or self.isPlaying():
+                    self.touched()
                     continue
-                self._one(overlay)
+                if self.party.queue:
+                    if not self.party.held:
+                        self._one(overlay)
+                        self.no_random = False
+                        self.quiet_since = time.time()
+                elif (self.party.options["random"] and not self.no_random and not self.party.held and not self.party.pending
+                      and time.time() - self.quiet_since > FILL_AFTER):
+                    self._random(overlay)
             except Exception as exc:  # the party goes on
                 log("song failed: %r" % exc, xbmc.LOGERROR)
                 overlay.hide()
                 self.playing = False
                 self.party.finished(False)
+                self.party.fill(None)
+                self.quiet_since = time.time()
+
+    def _random(self, overlay):
+        if not self.bag:
+            self.bag = self.ideas + ["" for _ in self.party.favourites[:10]]
+            random.shuffle(self.bag)
+        idea = self.bag.pop() if self.bag else ""
+        song = None
+        if idea:
+            try:
+                found = self.youtube.search(idea)
+            except Exception as exc:
+                log("no random song: %r" % exc)
+                found = []
+            song = next((s for s in found if len(yt.words(s["title"]) & yt.words(idea)) >= 2), None)
+        elif self.party.favourites:
+            song = random.choice(self.party.favourites)
+        if not song:
+            self.quiet_since = time.time() - FILL_AFTER / 2  # try another in a little while
+            return
+        if self.party.queue or self.user_busy() or self.stopping.is_set():
+            return
+        self.skipping = False
+        self.party.fill({"id": "", "v": song["v"], "title": song["title"], "channel": song.get("channel", ""),
+                         "singer": "Random song", "owner": ""})
+        how = "failed"
+        try:
+            how = self._play(self.party.filler, overlay, give_way=True)
+        finally:
+            overlay.hide()
+            self.playing = False
+            self.party.fill(None)
+        if how == "stopped" and not self.skipping:
+            self.no_random = True
+            self.party.fill(None)
+        # after a finished or skipped one the next follows quickly
+        self.quiet_since = time.time() - (FILL_AFTER - 4)
 
     def _one(self, overlay):
         entry = self.party.take_next()
@@ -255,7 +316,8 @@ class Conductor(xbmc.Player):
             xbmc.sleep(150)
         return False
 
-    def _play(self, entry, overlay):
+    def _play(self, entry, overlay, give_way=False):
+        """give_way: stop as soon as somebody wants to sing."""
         self.sang_enough = False
         tried, song = [], entry
         while True:
@@ -289,6 +351,9 @@ class Conductor(xbmc.Player):
         while not self.stopping.is_set():
             if self.event in ("ended", "stopped", "error"):
                 break
+            if give_way and self.party.queue and not self.party.held and not self.user_busy():
+                self.stop()
+                return "gave way"
             if self.isPlaying():
                 gone = None
                 try:

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """The karaoke screen on the TV."""
 import os
+import re
 import threading
 import time
 
@@ -9,7 +10,7 @@ import xbmcaddon
 import xbmcgui
 import xbmcvfs
 
-from . import clear_search, qr, server, songs
+from . import clear_search, qr, server, sharing, songs
 from .conductor import BACK, Conductor, log
 from .party import Party, PartyError
 from .youtube import SearchError, YouTube
@@ -17,7 +18,7 @@ from .youtube import SearchError, YouTube
 ADDON_ID = "script.clearkaraoke"
 RUNNING = "clearkaraoke.running"
 MENU, QUEUE = 100, 200
-FIND, BROWSE, FAVOURITES, SUNG, SONG, CARRY_ON, SKIP, HOST, FINISH = range(9)
+FIND, BROWSE, FAVOURITES, SUNG, SONG, CARRY_ON, SKIP, HOST, FINISH, RANDOM = range(10)
 CONTEXT = 117
 NEW_SINGER = "Someone else..."
 
@@ -34,12 +35,14 @@ class Home(xbmcgui.WindowXML):
         self.menu = []
         self.rows = []
         self.last_singer = ""
+        self.name = ""  # what to type on a phone that can't scan; made on the home network's DNS
+        self.sharing = None
 
     # -- drawing ----------------------------------------------------------
     def onInit(self):
         self.getControl(300).setImage(self.picture)
         self.getControl(301).setLabel("Scan to add a song")
-        self.getControl(302).setLabel("%s:%d" % (server.local_ip(), self.server.port))
+        self.getControl(302).setLabel(self.server.address(self.name) if self.name else "")
         self.getControl(303).setLabel("Party code  [B]%s[/B]" % self.server.code)
         self.drawn = None
         self.draw()
@@ -48,8 +51,8 @@ class Home(xbmcgui.WindowXML):
     def draw(self):
         p = self.party
         with p.lock:
-            now, queue, pending, held = p.current, list(p.queue), list(p.pending), p.held
-            key = (p.version, self.conductor.playing)
+            now, queue, pending, held = p.current or p.filler, list(p.queue), list(p.pending), p.held
+            key = (p.version, self.conductor.playing, self.conductor.no_random)
             if key == self.drawn:
                 return
             self.drawn = key
@@ -58,6 +61,8 @@ class Home(xbmcgui.WindowXML):
             menu.append((SONG, "Back to the song"))
         if held and queue:
             menu.append((CARRY_ON, "Carry on singing"))
+        if (self.conductor.no_random or held) and p.options["random"] and not queue and not now:
+            menu.append((RANDOM, "Play random songs"))
         if now:
             menu.append((SKIP, "Skip this song"))
         menu += [(HOST, "Host controls" + (" (%d to approve)" % len(pending) if pending else "")),
@@ -79,7 +84,8 @@ class Home(xbmcgui.WindowXML):
         control.addItems([xbmcgui.ListItem(e["title"], e["singer"], offscreen=True) for e in queue])
         if chosen_id:
             control.selectItem(next((i for i, e in enumerate(queue) if e["id"] == chosen_id), 0))
-        self.getControl(201).setLabel("Singing now: %s - %s" % (now["singer"], now["title"]) if now else
+        self.getControl(201).setLabel("Random song: %s" % now["title"] if now and now is p.filler else
+                                      "Singing now: %s - %s" % (now["singer"], now["title"]) if now else
                                       "Paused. Choose Carry on singing when you're ready." if held and queue else
                                       "Up next" if queue else "No songs yet. Scan the code or find a song.")
 
@@ -101,6 +107,7 @@ class Home(xbmcgui.WindowXML):
             self.draw()
 
     def onAction(self, action):
+        self.conductor.touched()
         if action.getId() in BACK and not self.busy:
             self._finish()
         elif action.getId() == CONTEXT and self.getFocusId() == QUEUE:
@@ -121,6 +128,8 @@ class Home(xbmcgui.WindowXML):
             xbmc.executebuiltin("ActivateWindow(fullscreenvideo)")
         elif what == CARRY_ON:
             self.conductor.carry_on()
+        elif what == RANDOM:
+            self.conductor.random_on()
         elif what == SKIP:
             self.conductor.skip()
         elif what == HOST:
@@ -178,7 +187,7 @@ class Home(xbmcgui.WindowXML):
                 return None
             if at < len(names):
                 return names[at]
-        return clear_search.ask("Who's singing?", history=names, addon_id=ADDON_ID)
+        return clear_search.ask("Who's singing?", history=names, addon_id=ADDON_ID, button="Enter", recent="Singers")
 
     def _add(self, song):
         singer = self._singer()
@@ -216,7 +225,10 @@ class Home(xbmcgui.WindowXML):
                 ("Approve requests first: %s" % on[o["approve"]], lambda: p.set_option("approve", not o["approve"])),
                 ("Stop new requests: %s" % on[o["locked"]], lambda: p.set_option("locked", not o["locked"])),
                 ("Songs waiting per phone: %s" % (o["limit"] or "No limit"), self._limit),
+                ("Random songs when nobody's singing: %s" % on[o["random"]],
+                 lambda: p.set_option("random", not o["random"])),
                 ("Clear the queue", self._clear),
+                ("Share lists between TVs: %s" % self._share_state(), self._share),
                 ("Settings", lambda: xbmcaddon.Addon(ADDON_ID).openSettings()),
             ]
             at = xbmcgui.Dialog().select("Host controls", [r[0] for r in rows], preselect=min(at, len(rows) - 1))
@@ -241,6 +253,47 @@ class Home(xbmcgui.WindowXML):
         if pin:
             self.party.set_pin(pin)
             self.server.hosts.clear()  # phones need the new PIN
+
+    def _share_state(self):
+        now = sharing.way()
+        return sharing.SHORT[now] + (" (%s)" % self.sharing.note if now and self.sharing.note else "")
+
+    def _share(self):
+        dialog, addon = xbmcgui.Dialog(), xbmcaddon.Addon(ADDON_ID)
+        choice = dialog.select("Share favourites and sung before", sharing.WAYS + ["Change the folder"],
+                               preselect=sharing.way())
+        if choice < 0:
+            return
+        if choice == sharing.OFF:
+            addon.setSettingInt("share_way", sharing.OFF)
+            return
+        place = sharing.folder()
+        if not place or choice == len(sharing.WAYS):
+            known = sharing.found_folder()
+            if known and dialog.yesno("Shared folder", "Use the ClearSync folder already set up on this TV?[CR]%s" %
+                                      re.sub(r"//[^/@]*@", "//", known), nolabel="Choose another", yeslabel="Use it",
+                                      defaultbutton=xbmcgui.DLG_YESNO_YES_BTN):
+                place = known
+            else:
+                place = dialog.browseSingle(3, "Choose the ClearSync folder", "files")
+            if not place:
+                return
+            addon.setSetting("share_folder", place)
+        if choice < len(sharing.WAYS):
+            addon.setSettingInt("share_way", choice)
+        if sharing.way() == sharing.OFF:
+            return
+        self.sharing.sent, self.sharing.stamps = None, {}
+        xbmc.executebuiltin("ActivateWindow(busydialognocancel)")
+        try:
+            worked = self.sharing.sync()
+        finally:
+            xbmc.executebuiltin("Dialog.Close(busydialognocancel,true)")
+        if worked:
+            dialog.notification("ClearKaraoke", "Lists shared")
+        else:
+            dialog.ok("ClearKaraoke", "That folder can't be used just now. Check the NAS is on and that Kodi can "
+                                      "write to the folder. ClearKaraoke will keep trying.")
 
     def _limit(self):
         choices = [1, 2, 3, 5, 10, 0]
@@ -278,7 +331,8 @@ def run():
     folder = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
     party, youtube = Party(folder), YouTube()
     options = {"countdown": addon.getSettingInt("countdown"), "overlay": addon.getSettingBool("overlay")}
-    conductor = Conductor(party, youtube, path, options)
+    conductor = Conductor(party, youtube, path, options, ideas=[
+        "%s %s" % tuple(s) for one in songs.lists(time.localtime().tm_mon) for s in one["songs"]])
     with open(os.path.join(path, "resources", "web", "index.html"), "rb") as f:
         page = f.read()
     try:
@@ -288,13 +342,18 @@ def run():
         log("phone page not started: %r" % exc, xbmc.LOGERROR)
         xbmcgui.Dialog().ok("ClearKaraoke", "The page for phones couldn't start. Try another port in the settings.")
         return
-    monitor = xbmc.Monitor()
+    monitor, share = xbmc.Monitor(), sharing.Sharing(party)
     try:
-        address = "http://%s:%d/#%s" % (server.local_ip(), phones.port, phones.code)
+        # The QR code holds the IP address, not the name: it works before the name exists, and on phones that
+        # use their own DNS
+        address = "http://%s/#%s" % (phones.address(server.local_ip()), phones.code)
         picture = qr.image(address, folder)
         home = Home("ClearKaraoke.xml", path, "Default", "1080i", party=party, youtube=youtube, conductor=conductor,
                     host=phones, picture=picture)
         conductor.user_busy = lambda: home.busy
+        home.sharing = share
+        home.name = re.sub(r"[^A-Za-z0-9.-]", "", addon.getSetting("name"))[:40]
+        share.begin()
         desktop.setProperty(RUNNING, str(time.time()))
         conductor.begin(picture, os.path.join(path, "resources", "skins", "Default", "media", "clear_white.png"))
         log("open for phones on port %d" % phones.port)
@@ -324,4 +383,7 @@ def run():
         desktop.clearProperty(RUNNING)
         # Everything is closed by now. Ending at the same moment as Kodi starts or ends ClearYouTube's Python can
         # crash Kodi on Python 3.12 (python/cpython issue 116510), so let that settle out of sight first.
-        monitor.waitForAbort(12)
+        quiet = time.time() + 12
+        if share.thread.is_alive():
+            share.end()
+        monitor.waitForAbort(max(1, quiet - time.time()))

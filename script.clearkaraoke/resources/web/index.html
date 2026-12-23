@@ -76,6 +76,7 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
     <h2>Requests</h2>
     <label class="sw">Take turns fairly<input type="checkbox" data-opt="turns"></label>
     <label class="sw">Approve requests first<input type="checkbox" data-opt="approve"></label>
+    <label class="sw">Random songs when nobody's singing<input type="checkbox" data-opt="random"></label>
     <label class="sw">Stop new requests<input type="checkbox" data-opt="locked"></label>
     <h2>Songs waiting per phone</h2><div class="chips" id="limit"></div>
     <h2>Queue</h2><button id="clear" style="width:100%">Clear the queue</button>
@@ -161,11 +162,11 @@ const host=b=>tryTo(async()=>take(await api("host/do",b)));
 function tool(label,text,f){const b=el("button",{type:"button","aria-label":label,title:label},text);b.onclick=f;return b}
 function draw(){
   const s=state;
-  $("now").replaceChildren(s.now?el("div",{class:"now"},el("small",{},s.paused?"Paused":"Singing now"),el("b",{},s.now.singer),el("div",{},s.now.title)):el("div",{class:"now"},el("small",{},s.held&&s.queue.length?"Paused by the host":"Nobody's singing"),s.queue.length?"The next song is on its way":"Add a song to get started"));
+  $("now").replaceChildren(s.now?el("div",{class:"now"},el("small",{},s.paused?"Paused":s.now.random?"Nobody's singing":"Singing now"),el("b",{},s.now.random?"Random song. Add yours to take over!":s.now.singer),el("div",{},s.now.title)):el("div",{class:"now"},el("small",{},s.held&&s.queue.length?"Paused by the host":"Nobody's singing"),s.queue.length?"The next song is on its way":"Add a song to get started"));
   $("pendingBox").replaceChildren(...(s.pending.length?[el("h2",{},"Waiting for the host"),...s.pending.map(e=>{const t=el("div",{class:"tools"});if(s.host)t.append(tool("Approve","Approve",()=>host({do:"approve",id:e.id})));t.append(tool("Remove",s.host?"Say no":"Remove",()=>drop(e)));return el("div",{class:"row"+(e.mine?" mine":"")},el("div",{},el("span",{class:"who"},e.singer),el("small",{},e.title),t))})]:[]));
   $("qh").textContent=s.queue.length?"Up next ("+s.queue.length+")":"Up next";
   $("queue").replaceChildren(...(s.queue.length?s.queue.map((e,i)=>{
-    const wait=i+(s.now?1:0),t=el("div",{class:"tools"});
+    const wait=i+(s.now&&!s.now.random?1:0),t=el("div",{class:"tools"});
     if(s.host)t.append(tool("Sing next","Next",()=>host({do:"top",id:e.id})),tool("Move up","↑",()=>host({do:"up",id:e.id})),tool("Move down","↓",()=>host({do:"down",id:e.id})));
     if(s.host||e.mine)t.append(tool("Remove","Remove",()=>drop(e)));
     return el("div",{class:"row"+(e.mine?" mine":"")},el("span",{class:"n"},String(i+1)),el("div",{},el("span",{class:"who"},e.singer),el("small",{},e.title+(wait?" · about "+wait*4+" min":" · next")),t.children.length?t:null))}):[el("p",{class:"empty"},"No songs waiting.")]));

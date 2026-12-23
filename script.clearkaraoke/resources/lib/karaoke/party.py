@@ -11,10 +11,12 @@ OPTIONS = {
     "locked": False,  # no new songs from phones
     "approve": False,  # the host says yes to each phone request first
     "turns": True,  # share the singing out instead of first come, first served
+    "random": True,  # a random song while nobody is waiting to sing
     "limit": 3,  # songs waiting per phone (0 = no limit)
 }
 MAX_QUEUE = 200
 KEEP_SUNG = 300
+VIDEO = re.compile(r"[\w-]{11}", re.A)
 
 
 class PartyError(Exception):
@@ -39,9 +41,17 @@ class Party:
             self._save_options()
         self.sung = self._read("sung.json", [])
         self.favourites = self._read("favourites.json", [])
+        for song in self.favourites:
+            song.setdefault("at", 1)  # starred before 1.1
+        self.unstarred = self._read("unstarred.json", {})  # {video: when}, so other TVs drop the star too
+        self.box = str(saved.get("box") or "")  # this TV's name for its file in the shared folder
+        if not re.fullmatch(r"[0-9a-f]{16}", self.box):
+            self.box = secrets.token_hex(8)
+            self._save_options()
         self.queue = []
         self.pending = []
         self.current = None
+        self.filler = None  # the random song that is on while nobody sings
         self.held = False  # nothing starts by itself until someone carries on
         self.version = 0
 
@@ -62,7 +72,7 @@ class Party:
         os.replace(path + ".part", path)
 
     def _save_options(self):
-        self._write("party.json", {"options": self.options, "pin": self.pin})
+        self._write("party.json", {"options": self.options, "pin": self.pin, "box": getattr(self, "box", "")})
 
     def _changed(self):
         self.version += 1
@@ -173,6 +183,12 @@ class Party:
             self.held = bool(on)
             self._changed()
 
+    def fill(self, song):
+        """A random song starts (or, with None, has gone)."""
+        with self.lock:
+            self.filler = song
+            self._changed()
+
     # -- singing ----------------------------------------------------------
     def take_next(self):
         with self.lock:
@@ -204,10 +220,71 @@ class Party:
     def favourite(self, song, on):
         with self.lock:
             self.favourites = [f for f in self.favourites if f["v"] != song["v"]]
+            now = int(time.time())
             if on:
-                self.favourites.insert(0, {k: song.get(k, "") for k in ("v", "title", "channel")})
-            self._write("favourites.json", self.favourites)
+                self.favourites.insert(0, dict({k: song.get(k, "") for k in ("v", "title", "channel")}, at=now))
+                self.unstarred.pop(song["v"], None)
+            else:
+                self.unstarred[song["v"]] = now
+            self._save_favourites()
             self._changed()
+
+    def _save_favourites(self):
+        self.unstarred = dict(sorted(self.unstarred.items(), key=lambda u: -u[1])[:KEEP_SUNG])
+        self._write("favourites.json", self.favourites)
+        self._write("unstarred.json", self.unstarred)
+
+    # -- shared between TVs ------------------------------------------------
+    def to_share(self, name=""):
+        with self.lock:
+            return {"tv": name, "favourites": list(self.favourites), "unstarred": dict(self.unstarred),
+                    "sung": list(self.sung)}
+
+    def take_in(self, other):
+        """Add another TV's lists to ours. For each song the newest word wins. The file is checked line by line:
+        songs in these lists can be queued from phones."""
+        def when(value):
+            return min(int(value), int(time.time()) + 86400)
+
+        def songs(entries, singer=False):
+            for e in entries[:2000] if isinstance(entries, list) else []:
+                try:
+                    song = {"v": str(e["v"]), "title": tidy(e["title"]), "channel": tidy(e.get("channel"), 60),
+                            "at": when(e.get("at", 1))}
+                    if singer:
+                        song["singer"] = tidy(e["singer"], 30)
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    continue
+                if VIDEO.fullmatch(song["v"]) and song["title"] and (not singer or song["singer"]):
+                    yield song
+
+        with self.lock:
+            stars = {f["v"]: f for f in self.favourites}
+            for song in songs(other.get("favourites")):
+                if song["v"] not in stars or song["at"] > stars[song["v"]]["at"]:
+                    stars[song["v"]] = song
+            off = dict(self.unstarred)
+            theirs = other.get("unstarred")
+            for video, at in (theirs.items() if isinstance(theirs, dict) else []):
+                if VIDEO.fullmatch(str(video)) and isinstance(at, (int, float)):
+                    off[video] = max(off.get(video, 0), when(at))
+            favourites = sorted((f for v, f in stars.items() if f["at"] > off.get(v, 0)), key=lambda f: -f["at"])
+            kept = {f["v"] for f in favourites}
+            off = {v: at for v, at in off.items() if v not in kept}
+            sung = {}
+            for s in self.sung + list(songs(other.get("sung"), True)):
+                key = (s["v"], s["singer"].casefold())
+                if key not in sung or s["at"] > sung[key]["at"]:
+                    sung[key] = s
+            sung = sorted(sung.values(), key=lambda s: -s["at"])[:KEEP_SUNG]
+            if favourites != self.favourites or off != self.unstarred:
+                self.favourites, self.unstarred = favourites, off
+                self._save_favourites()
+                self._changed()
+            if sung != self.sung:
+                self.sung = sung
+                self._write("sung.json", self.sung)
+                self._changed()
 
     def known_song(self, video_id):
         with self.lock:

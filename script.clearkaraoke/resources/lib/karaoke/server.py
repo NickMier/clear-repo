@@ -67,7 +67,8 @@ class Server:
             app = outer
 
         self.http = None
-        for candidate in list(range(port, port + 10)):
+        # The standard web port first, so a name typed on a phone needs nothing after it (LibreELEC allows it)
+        for candidate in [80] + list(range(port, port + 10)):
             try:
                 self.http = _Http(("0.0.0.0", candidate), Handler)
                 break
@@ -77,6 +78,9 @@ class Server:
             raise OSError("no free port")
         self.port = self.http.server_address[1]
         threading.Thread(target=self.http.serve_forever, kwargs={"poll_interval": 0.3}, daemon=True).start()
+
+    def address(self, name):
+        return name if self.port == 80 else "%s:%d" % (name, self.port)
 
     def close(self):
         self.http.shutdown()
@@ -91,7 +95,7 @@ class Server:
                         "mine": bool(device) and e["owner"] == device}
 
             out = {
-                "now": show(p.current) if p.current else None,
+                "now": show(p.current) if p.current else dict(show(p.filler), random=True) if p.filler else None,
                 "paused": self.control.paused(), "held": p.held,
                 "queue": [show(e) for e in p.queue],
                 "pending": [show(e) for e in p.pending if host or e["owner"] == device],

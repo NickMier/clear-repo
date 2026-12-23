@@ -16,5 +16,33 @@ msgid "Show the QR code over the songs"
 msgstr ""
 
 msgctxt "#32003"
-msgid "Port for the phone page"
+msgid "Port for the phone page if 80 is taken"
+msgstr ""
+
+msgctxt "#32004"
+msgid "Share favourites and sung before with other TVs"
+msgstr ""
+
+msgctxt "#32005"
+msgid "ClearSync folder"
+msgstr ""
+
+msgctxt "#32010"
+msgid "Off"
+msgstr ""
+
+msgctxt "#32011"
+msgid "Send this TV's lists"
+msgstr ""
+
+msgctxt "#32012"
+msgid "Get other TVs' lists"
+msgstr ""
+
+msgctxt "#32013"
+msgid "Send and get"
+msgstr ""
+
+msgctxt "#32006"
+msgid "Name shown under the QR code (set it up in your DNS)"
 msgstr ""

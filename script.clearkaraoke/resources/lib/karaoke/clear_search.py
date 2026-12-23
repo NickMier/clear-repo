@@ -122,9 +122,10 @@ class SearchWindow(xbmcgui.WindowXMLDialog):
     def __new__(cls, *args, **kwargs):
         return super().__new__(cls, *args)
 
-    def __init__(self, *args, heading="", suggest=None, history=(), names=None, text=""):
+    def __init__(self, *args, heading="", suggest=None, history=(), names=None, text="", button="Search", recent="Recent searches"):
         super().__init__(*args)
         self.heading, self.suggest, self.names = heading, suggest, names
+        self.button, self.recent = button, recent
         self.history = [h for h in history if h]
         self.history_pairs = [(fold(h), h) for h in self.history]
         self.text = text or ""
@@ -146,6 +147,7 @@ class SearchWindow(xbmcgui.WindowXMLDialog):
             return
         self.started = True
         self.getControl(TITLE).setLabel(self.heading)
+        self.getControl(SEARCH).setLabel(self.button)
         self.getControl(EDIT).setText(self.text)
         typed = xbmcgui.Window(10000).getProperty(TYPED) == "1"
         self.setFocusId(EDIT if typed else KEY_BASE)
@@ -254,7 +256,7 @@ class SearchWindow(xbmcgui.WindowXMLDialog):
         key = fold(text)
         if not text:
             self.remote = []
-            self._show([(h, "") for h in self.history], "Recent searches" if self.history else "Start typing")
+            self._show([(h, "") for h in self.history], self.recent if self.history else "Start typing")
             return
         answer = self.answers.get(key)
         # Straight away: past searches, local names, and earlier answers that still fit
@@ -307,11 +309,12 @@ class SearchWindow(xbmcgui.WindowXMLDialog):
             control.addItems(rows)
 
 
-def ask(heading, suggest=None, history=(), names=None, text="", addon_id=None):
+def ask(heading, suggest=None, history=(), names=None, text="", addon_id=None, **labels):
+    """labels: button and recent, the words on the bottom button and above the past entries."""
     try:
         path = (xbmcaddon.Addon(addon_id) if addon_id else xbmcaddon.Addon()).getAddonInfo("path")
         window = SearchWindow("ClearSearch.xml", path, "Default", "1080i",
-                              heading=heading, suggest=suggest, history=history, names=names, text=text)
+                              heading=heading, suggest=suggest, history=history, names=names, text=text, **labels)
     except Exception as exc:  # e.g. a skin that can't load the screen: Kodi's own keyboard
         _log("using Kodi's keyboard: %r" % exc)
         return xbmcgui.Dialog().input(heading, text) or None
