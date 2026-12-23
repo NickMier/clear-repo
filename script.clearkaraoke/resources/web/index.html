@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1026">
 <title>ClearKaraoke</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Karaoke">
+<link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
 <style>
 :root{--bg:#0b1026;--card:#1c2447;--line:#2c3666;--text:#fff;--soft:#a9b4cf;--gold:#ffc83d;--ink:#0b1026;--red:#ff8a80}
 *{box-sizing:border-box;margin:0}
@@ -18,7 +23,7 @@ button:disabled{opacity:.5}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 input{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-height:48px;font-size:16px}
 input::placeholder{color:var(--soft)}
-header{padding:18px 0 12px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+header{padding:calc(18px + env(safe-area-inset-top)) 0 12px;display:flex;justify-content:space-between;align-items:center;gap:12px}
 header h1{font-size:20px;font-weight:300}header h1 b{font-weight:800}
 h2{font-size:16px;margin:22px 0 10px;color:var(--soft);font-weight:600}
 .now{background:var(--card);border-radius:16px;padding:14px 16px;border-left:5px solid var(--gold)}
@@ -42,13 +47,21 @@ nav button{flex:1;background:none;color:var(--soft);padding:10px 4px;font-size:1
 nav button[aria-selected=true]{color:var(--gold);font-weight:700}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));background:#fff;color:var(--ink);border-radius:12px;padding:12px 16px;text-align:center;font-weight:600;max-width:608px;margin:0 auto}
 .bad{color:var(--red)}
+#live{position:sticky;top:0;z-index:2;background:var(--bg);padding:2px 0}
+#live>div{margin:8px 0}
+.turn{background:var(--gold);color:var(--ink);border-radius:16px;padding:16px;font-size:20px;font-weight:800;text-align:center;animation:flash .6s ease-in-out 8 alternate}
+@keyframes flash{to{background:#fff}}
+@media (prefers-reduced-motion:reduce){.turn{animation:none}}
+.react{display:flex;gap:6px}.react button{flex:1;padding:6px 0;font-size:26px;line-height:1.2}.react button:active{transform:scale(1.25)}
+.stars{display:flex;justify-content:center;gap:4px}.stars button{background:none;font-size:32px;padding:0;min-width:52px;color:var(--soft)}.stars button.on{color:var(--gold)}
+.vote{background:var(--card);border-radius:16px;padding:12px 14px;text-align:center}
 dialog{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:20px;width:min(92vw,420px);margin:auto}
 dialog::backdrop{background:rgba(0,0,0,.65)}
 dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
 </style>
 </head>
 <body>
-<header><h1>clear<b>karaoke</b></h1><button class="small" id="me">Your name</button></header>
+<header><h1>clear<b>karaoke</b></h1><div style="display:flex;gap:8px"><button class="small" id="me">Your name</button><button class="small" id="full" aria-label="Full screen" title="Full screen" hidden><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 7V2h5M13 2h5v5M18 13v5h-5M7 18H2v-5"/></svg></button></div></header>
 <main>
 <section id="gate" hidden>
   <h2>Join the party</h2>
@@ -57,6 +70,7 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
   <p id="gateMsg" class="bad" role="alert"></p>
 </section>
 <div id="app" hidden>
+<div id="live"><div id="turn" class="turn" role="alert" hidden></div><div id="wrap" class="vote" hidden></div><div id="react" class="react" hidden></div><div id="vote" class="vote" hidden></div></div>
 <section id="tab-sing">
   <form id="find"><input id="q" type="search" placeholder="Song or artist" aria-label="Song or artist" autocomplete="off" enterkeyhint="search"></form>
   <div class="chips" id="hints"></div>
@@ -67,15 +81,19 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
   <div id="now"></div>
   <div id="pendingBox"></div>
   <h2 id="qh">Up next</h2><div id="queue"></div>
+  <div id="tonight"></div>
 </section>
 <section id="tab-host" hidden>
   <form id="pinForm" style="display:grid;gap:10px"><h2>Host controls</h2><p>On the TV, open Host controls, then Host PIN.</p>
   <input id="pin" inputmode="numeric" type="password" autocomplete="off" maxlength="8" placeholder="Host PIN" aria-label="Host PIN"><button class="main">Unlock</button></form>
   <div id="hostBox" hidden>
     <h2>Playing now</h2><div class="ctl" id="ctl"></div>
+    <h2>For a laugh</h2><button id="dare" style="width:100%">Dare someone to sing a random song</button>
     <h2>Requests</h2>
     <label class="sw">Take turns fairly<input type="checkbox" data-opt="turns"></label>
     <label class="sw">Approve requests first<input type="checkbox" data-opt="approve"></label>
+    <label class="sw">Star votes<input type="checkbox" data-opt="votes"></label>
+    <label class="sw">Reactions on the TV<input type="checkbox" data-opt="reactions"></label>
     <label class="sw">Random songs when nobody's singing<input type="checkbox" data-opt="random"></label>
     <label class="sw">Stop new requests<input type="checkbox" data-opt="locked"></label>
     <h2>Songs waiting per phone</h2><div class="chips" id="limit"></div>
@@ -87,6 +105,7 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
 <nav id="nav" hidden role="tablist"><button role="tab" data-tab="sing">Songs</button><button role="tab" data-tab="queue">Queue</button><button role="tab" data-tab="host">Host</button></nav>
 <div id="toast" role="status" hidden></div>
 <dialog id="ask"><form method="dialog" id="askForm"><h2 id="askTitle" style="margin-top:0;color:#fff"></h2><p id="askText" style="margin-bottom:12px"></p><input id="askName" maxlength="30" placeholder="Name, or names for a duet" aria-label="Who's singing"><div class="btns"><button value="no" formnovalidate>Cancel</button><button class="main" value="yes" id="askYes">Add</button></div></form></dialog>
+<dialog id="surprise"><form method="dialog"><h2 style="margin-top:0">How about</h2><p id="supSong" style="font-size:22px;font-weight:700"></p><p id="supArtist"></p><div class="btns"><button type="button" id="supAgain">Another</button><button class="main" value="yes">Find it</button></div><div class="btns"><button value="">Cancel</button></div></form></dialog>
 <script>
 "use strict";
 const $=id=>document.getElementById(id), mem={};
@@ -123,7 +142,7 @@ document.onvisibilitychange=()=>{if(!document.hidden&&code&&state)refresh().catc
 async function refresh(){take(await api("state"))}
 function take(s){state=s;if(token&&!s.host){token="";store.set("token","")}const key=JSON.stringify(s);if(key!==drawn){drawn=key;draw()}}
 
-function show(t){tab=t;for(const x of["sing","queue","host"])$("tab-"+x).hidden=x!==t;for(const b of $("nav").children)b.setAttribute("aria-selected",b.dataset.tab===t);scrollTo(0,0)}
+function show(t){tab=t;for(const x of["sing","queue","host"])$("tab-"+x).hidden=x!==t;for(const b of $("nav").children)b.setAttribute("aria-selected",b.dataset.tab===t);scrollTo(0,0);if(state)live()}
 for(const b of $("nav").children)b.onclick=()=>show(b.dataset.tab);
 
 function askName(title,text,yes){return new Promise(done=>{$("askTitle").textContent=title;$("askText").textContent=text;$("askName").value=name;$("askYes").textContent=yes;const d=$("ask");d.returnValue="no";d.onclose=()=>done(d.returnValue==="yes"?$("askName").value.trim():"");d.showModal()})}
@@ -152,12 +171,39 @@ async function search(t){if(!t)return;clearTimeout(typing);const n=++searchNo;$(
 function ideas(open){
   if(!lists||$("q").value.trim())return;const out=[];
   const pick=(label,what)=>{const b=el("button",{type:"button"},label);b.onclick=()=>ideas(what);return b};
-  if(!open){out.push(el("h2",{},"Need an idea?"));const c=el("div",{class:"chips"});if(ours&&ours.sung.length)c.append(pick("Sung before","sung"));if(ours&&ours.favourites.length)c.append(pick("Favourites","favourites"));lists.forEach(l=>c.append(pick(l.name,l)));out.push(c)}
+  if(!open){out.push(el("h2",{},"Need an idea?"));const c=el("div",{class:"chips"}),sup=el("button",{type:"button",class:"main"},"Surprise me");sup.onclick=surprise;c.append(sup);if(ours&&ours.sung.length)c.append(pick("Sung before","sung"));if(ours&&ours.favourites.length)c.append(pick("Favourites","favourites"));lists.forEach(l=>c.append(pick(l.name,l)));out.push(c)}
   else{const back=el("button",{class:"small",type:"button"},"‹ All ideas");back.onclick=()=>ideas();out.push(el("div",{style:"margin-top:14px"},back));
     if(typeof open==="string"){out.push(el("h2",{},open==="sung"?"Sung before":"Favourites"));ours[open].forEach(s=>out.push(songRow(s,s.singer||s.channel)))}
     else{out.push(el("h2",{},open.name));open.songs.forEach(([s,a])=>{const b=el("button",{class:"small",type:"button","aria-label":"Find "+s},"Find");b.onclick=()=>{$("q").value=s+" "+a;search(s+" "+a)};out.push(el("div",{class:"row"},el("div",{},s,el("small",{},a)),b))})}}
   $("ideas").replaceChildren(...out)}
 
+async function surprise(){
+  const all=lists.flatMap(l=>l.songs),d=$("surprise");
+  const turn=()=>{const[s,a]=all[Math.floor(Math.random()*all.length)];d.dataset.q=s+" "+a;$("supSong").textContent=s;$("supArtist").textContent=a};
+  $("supAgain").onclick=turn;turn();d.returnValue="";d.onclose=()=>{if(d.returnValue==="yes"){$("q").value=d.dataset.q;search(d.dataset.q)}};d.showModal()}
+const FACES={clap:"👏",heart:"❤️",fire:"🔥",laugh:"😂",party:"🎉"},FACENAMES={clap:"Clap",heart:"Love it",fire:"On fire",laugh:"Laugh",party:"Party"};
+for(const[k,f]of Object.entries(FACES)){const b=el("button",{type:"button","aria-label":FACENAMES[k]},f);b.onclick=()=>{api("react",{r:k}).catch(e=>toast(e.message))};$("react").append(b)}
+let told="",voted="";
+function buzz(p){if(navigator.vibrate)try{navigator.vibrate(p)}catch(e){}}
+function live(){
+  const s=state,singing=s.now&&!s.now.random,t=$("turn");
+  const key=singing&&s.now.mine?"now"+s.now.id:s.queue.length&&s.queue[0].mine&&singing?"next"+s.queue[0].id:"";
+  if(key!==told){told=key;t.hidden=true;if(key){void t.offsetWidth;t.hidden=false;t.textContent=key.startsWith("now")?"It's your turn, "+s.now.singer+"!":"You're up next, "+s.queue[0].singer+"!";buzz(key.startsWith("now")?[400,150,400,150,400]:[300,150,300])}
+    document.title=key?(key.startsWith("now")?"Your turn!":"You're next!"):"ClearKaraoke"}
+  $("react").hidden=!s.reactions;
+  const v=s.vote,box=$("vote");box.hidden=!v||v.mine;
+  if(v&&!v.mine){const k=v.id+v.yours;if(k!==voted){voted=k;const st=el("div",{class:"stars"});for(let n=1;n<=5;n++){const b=el("button",{type:"button",class:n<=v.yours?"on":"","aria-label":n+(n===1?" star":" stars")},n<=v.yours?"★":"☆");b.onclick=()=>tryTo(async()=>{await api("vote",{id:v.id,stars:n});await refresh()});st.append(b)}
+    box.replaceChildren(el("div",{},v.yours?"Your stars for "+v.singer:"How was "+v.singer+"?"),st)}}
+  if(night!==s.sung+"/"+s.over+(tab==="queue"?Math.floor(Date.now()/15000):"")){night=s.sung+"/"+s.over+(tab==="queue"?Math.floor(Date.now()/15000):"");tonight()}}
+let night="";
+async function tonight(){
+  try{const n=await api("tonight"),out=[],w=$("wrap");
+    if(n.songs.length){const line=x=>x.singer+" - "+x.title+(x.votes?" ("+x.stars+" out of 5)":"");
+      const save=()=>{const text="Karaoke, "+new Date(n.at*1000).toLocaleDateString()+"\n"+(n.star?"Star of the night: "+line(n.star)+"\n":"")+"\n"+n.songs.map((x,i)=>(i+1)+". "+line(x)).join("\n")+"\n",u=URL.createObjectURL(new Blob([text],{type:"text/plain"})),a=el("a",{href:u,download:"karaoke-"+new Date(n.at*1000).toISOString().slice(0,10)+".txt"});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)};
+      const btn=()=>{const b=el("button",{type:"button",class:"main"},"Save tonight's list");b.onclick=save;return b};
+      out.push(el("h2",{},"Sung tonight"),...n.songs.map((x,i)=>el("div",{class:"row"},el("span",{class:"n"},String(i+1)),el("div",{},x.singer,el("small",{},x.title+(x.votes?" · "+x.stars+" out of 5":""))))),el("div",{style:"margin-top:14px"},btn()));
+      if(n.over)w.replaceChildren(el("b",{},n.star?"Star of the night: "+n.star.singer+"!":"That's a wrap!"),el("div",{style:"margin-top:10px"},btn()))}
+    w.hidden=!(n.over&&n.songs.length);$("tonight").replaceChildren(...out)}catch(e){night=""}}
 const host=b=>tryTo(async()=>take(await api("host/do",b)));
 function tool(label,text,f){const b=el("button",{type:"button","aria-label":label,title:label},text);b.onclick=f;return b}
 function draw(){
@@ -169,7 +215,8 @@ function draw(){
     const wait=i+(s.now&&!s.now.random?1:0),t=el("div",{class:"tools"});
     if(s.host)t.append(tool("Sing next","Next",()=>host({do:"top",id:e.id})),tool("Move up","↑",()=>host({do:"up",id:e.id})),tool("Move down","↓",()=>host({do:"down",id:e.id})));
     if(s.host||e.mine)t.append(tool("Remove","Remove",()=>drop(e)));
-    return el("div",{class:"row"+(e.mine?" mine":"")},el("span",{class:"n"},String(i+1)),el("div",{},el("span",{class:"who"},e.singer),el("small",{},e.title+(wait?" · about "+wait*4+" min":" · next")),t.children.length?t:null))}):[el("p",{class:"empty"},"No songs waiting.")]));
+    return el("div",{class:"row"+(e.mine?" mine":"")},el("span",{class:"n"},String(i+1)),el("div",{},el("span",{class:"who"},e.singer+(e.dare?" (dare!)":"")),el("small",{},e.title+(wait?" · about "+wait*4+" min":" · next")),t.children.length?t:null))}):[el("p",{class:"empty"},"No songs waiting.")]));
+  live();
   $("q").placeholder=s.locked&&!s.host?"The host has stopped requests":"Song or artist";
   $("pinForm").hidden=s.host;$("hostBox").hidden=!s.host;
   if(s.host){
@@ -178,8 +225,15 @@ function draw(){
     $("limit").replaceChildren(...[1,2,3,5,10,0].map(n=>{const b=tool(n?n+" songs":"No limit",n||"No limit",()=>host({do:"option",name:"limit",value:n}));if(s.options.limit===n)b.className="main";b.setAttribute("aria-pressed",s.options.limit===n);return b}))}}
 function drop(e){if(confirm("Remove "+e.title+" ("+e.singer+")?"))tryTo(async()=>{await api("remove",{id:e.id});await refresh()})}
 document.querySelectorAll("[data-opt]").forEach(i=>i.onchange=()=>host({do:"option",name:i.dataset.opt,value:i.checked}));
+$("dare").onclick=()=>tryTo(async()=>{$("dare").disabled=true;try{take(await api("host/do",{do:"dare"}));const d=[...state.queue].reverse().find(e=>e.dare);toast(d?d.singer+" has to sing "+d.title:"Dare added")}finally{$("dare").disabled=false}});
 $("clear").onclick=()=>{if(confirm("Remove every song from the queue?"))host({do:"clear"})};
 $("pinForm").onsubmit=e=>{e.preventDefault();tryTo(async()=>{token=(await api("host/login",{pin:$("pin").value.trim()})).token;store.set("token",token);$("pin").value="";$("pin").blur();await refresh()})};
+// Full screen: browsers only allow it after a tap, so the first tap does it. iPhones don't offer it at all.
+const root=document.documentElement;
+if(document.fullscreenEnabled&&root.requestFullscreen){
+  const enter=()=>{if(!document.fullscreenElement)root.requestFullscreen({navigationUI:"hide"}).catch(()=>{})};
+  $("full").hidden=false;$("full").onclick=()=>document.fullscreenElement?document.exitFullscreen():enter();
+  if(matchMedia("(pointer:coarse)").matches)addEventListener("click",e=>{if(!e.target.closest("#full"))enter()},{once:true,capture:true})}
 setName();begin();
 </script>
 </body>

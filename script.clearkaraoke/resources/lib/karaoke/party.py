@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """The party: who sings what and when. No Kodi in here, so it can be tested on its own."""
+import collections
 import json
 import os
 import re
@@ -12,10 +13,14 @@ OPTIONS = {
     "approve": False,  # the host says yes to each phone request first
     "turns": True,  # share the singing out instead of first come, first served
     "random": True,  # a random song while nobody is waiting to sing
+    "votes": True,  # phones give each song 1 to 5 stars
+    "reactions": True,  # claps and hearts from phones float up the TV
     "limit": 3,  # songs waiting per phone (0 = no limit)
 }
 MAX_QUEUE = 200
 KEEP_SUNG = 300
+KEEP_PARTIES = 30
+REACTIONS = ("clap", "heart", "fire", "laugh", "party")
 VIDEO = re.compile(r"[\w-]{11}", re.A)
 
 
@@ -48,6 +53,13 @@ class Party:
         if not re.fullmatch(r"[0-9a-f]{16}", self.box):
             self.box = secrets.token_hex(8)
             self._save_options()
+        self.parties = self._read("parties.json", [])  # past nights, newest first
+        self.night = {"at": int(time.time()), "songs": []}
+        self.votes = {}  # {song's id: {phone: stars}}
+        self.vote_on = None  # the song phones can vote for
+        self.over = False
+        self.reactions = collections.deque(maxlen=40)  # waiting to float up the TV
+        self._reacted = {}
         self.queue = []
         self.pending = []
         self.current = None
@@ -101,7 +113,7 @@ class Party:
                 return
         self.queue.append(entry)
 
-    def add(self, song, singer, owner, host=False):
+    def add(self, song, singer, owner, host=False, dare=False):
         """Returns 'queued' or 'pending'."""
         singer = tidy(singer, 30)
         if not singer:
@@ -119,7 +131,7 @@ class Party:
             if any(e["v"] == song["v"] and self._who(e) == singer.casefold() for e in waiting):
                 raise PartyError(f"{singer} already has that song in the queue.")
             entry = {"id": secrets.token_hex(4), "v": song["v"], "title": song["title"],
-                     "channel": song.get("channel", ""), "singer": singer, "owner": owner}
+                     "channel": song.get("channel", ""), "singer": singer, "owner": owner, "dare": dare}
             self._changed()
             if self.options["approve"] and not host:
                 self.pending.append(entry)
@@ -208,6 +220,9 @@ class Party:
         with self.lock:
             if self.current and sung:
                 e = self.current
+                self.vote_on = e
+                self.night["songs"].append({k: e[k] for k in ("id", "v", "title", "singer")})
+                self._save_night()
                 self.sung = [{"v": e["v"], "title": e["title"], "channel": e["channel"], "singer": e["singer"],
                               "at": int(time.time())}] + [
                     s for s in self.sung if not (s["v"] == e["v"] and s["singer"].casefold() == self._who(e))]
@@ -215,6 +230,78 @@ class Party:
                 self._write("sung.json", self.sung)
             self.current = None
             self._changed()
+
+    # -- the crowd ---------------------------------------------------------
+    def open_vote(self, entry):
+        with self.lock:
+            if self.vote_on is not entry:
+                self.vote_on = entry
+                self._changed()
+
+    def vote(self, entry_id, device, stars):
+        with self.lock:
+            if not self.options["votes"] or not self.vote_on or self.vote_on["id"] != entry_id:
+                raise PartyError("Voting for that song has closed.")
+            if self.vote_on["owner"] == device:
+                raise PartyError("You can't vote for your own song!")
+            if stars not in (1, 2, 3, 4, 5):
+                raise PartyError("Give it 1 to 5 stars.")
+            self.votes.setdefault(entry_id, {})[device] = stars
+            self._save_night()
+
+    def result(self, entry_id):
+        """(average stars, how many votes)"""
+        given = list(self.votes.get(entry_id, {}).values())
+        return (round(sum(given) / len(given), 1), len(given)) if given else (0, 0)
+
+    def react(self, what, device):
+        if what not in REACTIONS:
+            raise PartyError("Unknown reaction.")
+        with self.lock:
+            now = time.time()
+            if not self.options["reactions"] or now - self._reacted.get(device, 0) < 0.2:
+                return
+            if len(self._reacted) > 500:
+                self._reacted.clear()
+            self._reacted[device] = now
+            self.reactions.append(what)
+
+    def tonight(self):
+        """Tonight's songs with their stars, and the star of the night (None without votes)."""
+        with self.lock:
+            songs, best = [], None
+            for s in self.night["songs"]:
+                average, count = self.result(s["id"])
+                song = dict(s, stars=average, votes=count)
+                songs.append(song)
+                # One lone 5 shouldn't beat a room full of 4s and 5s, so each song starts with one 3-star vote
+                score = (average * count + 3) / (count + 1)
+                if count and (best is None or score > best[0]):
+                    best = (score, song)
+            return {"at": self.night["at"], "songs": songs, "star": best[1] if best else None, "over": self.over}
+
+    def _save_night(self):
+        night = self.tonight()
+        if night["songs"]:
+            self.parties = [night] + [p for p in self.parties if p.get("at") != night["at"]][:KEEP_PARTIES - 1]
+            self._write("parties.json", self.parties)
+
+    def finish(self):
+        with self.lock:
+            self.over = True
+            self._changed()
+            return self.tonight()
+
+    def to_dare(self):
+        """Someone who is here tonight, rather not one who is waiting to sing already."""
+        with self.lock:
+            here = {s["singer"].casefold(): s["singer"] for s in self.night["songs"] + self.queue
+                    + ([self.current] if self.current else [])}
+            busy = {self._who(e) for e in self.queue + ([self.current] if self.current else [])}
+            free = [name for who, name in here.items() if who not in busy] or list(here.values())
+            if not free:
+                raise PartyError("Nobody has sung yet, so there's nobody to dare.")
+            return secrets.choice(free)
 
     # -- songs people know -------------------------------------------------
     def favourite(self, song, on):

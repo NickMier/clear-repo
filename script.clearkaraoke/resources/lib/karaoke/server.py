@@ -56,8 +56,9 @@ def local_ip():
 
 
 class Server:
-    def __init__(self, party, youtube, control, songs, page, port):
+    def __init__(self, party, youtube, control, songs, page, port, icon=b""):
         self.party, self.youtube, self.control, self.songs, self.page = party, youtube, control, songs, page
+        self.icon = icon
         self.code = "".join(secrets.choice(LETTERS) for _ in range(5))
         self.hosts = set()
         self.code_tries, self.pin_tries = Tries(15, 200), Tries(5, 25)
@@ -91,7 +92,7 @@ class Server:
         p = self.party
         with p.lock:
             def show(e):
-                return {"id": e["id"], "v": e["v"], "title": e["title"], "singer": e["singer"],
+                return {"id": e["id"], "dare": bool(e.get("dare")), "v": e["v"], "title": e["title"], "singer": e["singer"],
                         "mine": bool(device) and e["owner"] == device}
 
             out = {
@@ -101,7 +102,14 @@ class Server:
                 "pending": [show(e) for e in p.pending if host or e["owner"] == device],
                 "favourites": [f["v"] for f in p.favourites],
                 "locked": p.options["locked"], "host": host,
+                "reactions": p.options["reactions"] and self.control.playing and not p.over,
+                "vote": None, "over": p.over, "sung": len(p.night["songs"]),
             }
+            on = p.vote_on
+            if on and p.options["votes"]:
+                out["vote"] = {"id": on["id"], "singer": on["singer"], "title": on["title"],
+                               "mine": bool(device) and on["owner"] == device,
+                               "yours": p.votes.get(on["id"], {}).get(device, 0)}
             if host:
                 out["options"] = dict(p.options)
             return out
@@ -124,6 +132,8 @@ class Server:
             p.clear()
         elif action == "option":
             p.set_option(str(body.get("name")), body.get("value") or 0)
+        elif action == "dare":
+            self.control.dare()
         elif action in ("skip", "pause", "restart", "carry_on", "louder", "quieter"):
             getattr(self.control, action)()
         else:
@@ -150,7 +160,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _send(self, status, data, kind="application/json"):
         body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
         self.send_response(status)
-        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Type", kind + ("" if kind.startswith("image/") else "; charset=utf-8"))
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -189,11 +199,14 @@ class _Handler(BaseHTTPRequestHandler):
         app = self.app
         if url.path == "/":
             return self._send(200, app.page, "text/html")
+        if url.path == "/icon.png":
+            return self._send(200, app.icon, "image/png")
         routes = {
             "/api/state": lambda: app.state(self._device(), self._host()),
             "/api/search": lambda: {"songs": app.youtube.search(args.get("q", ""))},
             "/api/suggest": lambda: {"names": app.youtube.suggest(args.get("q", "")[:80])},
             "/api/browse": lambda: {"lists": app.songs},
+            "/api/tonight": app.party.tonight,
             "/api/ours": lambda: {"favourites": app.party.favourites, "sung": app.party.sung[:100]},
         }
         if url.path not in routes:
@@ -218,6 +231,15 @@ class _Handler(BaseHTTPRequestHandler):
             if not device:
                 raise ValueError
             return {"how": app.party.add(app.song(str(body.get("v"))), body.get("singer"), device, self._host())}
+        if path == "/api/react":
+            if self._device() and app.control.playing:
+                app.party.react(str(body.get("r")), self._device())
+            return {}
+        if path == "/api/vote":
+            if not self._device():
+                raise ValueError
+            app.party.vote(str(body.get("id")), self._device(), body.get("stars"))
+            return {}
         if path == "/api/remove":
             app.party.remove(str(body.get("id")), self._device(), self._host())
             return {}

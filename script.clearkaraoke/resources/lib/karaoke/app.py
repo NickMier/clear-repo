@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """The karaoke screen on the TV."""
 import os
+import random
 import re
 import threading
 import time
@@ -18,9 +19,46 @@ from .youtube import SearchError, YouTube
 ADDON_ID = "script.clearkaraoke"
 RUNNING = "clearkaraoke.running"
 MENU, QUEUE = 100, 200
-FIND, BROWSE, FAVOURITES, SUNG, SONG, CARRY_ON, SKIP, HOST, FINISH, RANDOM = range(10)
+FIND, BROWSE, FAVOURITES, SUNG, SONG, CARRY_ON, SKIP, HOST, FINISH, RANDOM, SURPRISE, RECAP = range(12)
 CONTEXT = 117
 NEW_SINGER = "Someone else..."
+
+
+def score(song):
+    return "%g out of 5" % song["stars"] if song.get("votes") else ""
+
+
+class Ending(xbmcgui.WindowXMLDialog):
+    """Star of the night and who sang what."""
+
+    def __new__(cls, *args, **kwargs):
+        return super().__new__(cls, *args)
+
+    def __init__(self, *args, night=None, qr="", code=""):
+        super().__init__(*args)
+        self.night, self.qr, self.code = night, qr, code
+
+    def onInit(self):
+        star, sung = self.night["star"], self.night["songs"]
+        singers = len({s["singer"].casefold() for s in sung})
+        self.getControl(15).setLabel("Star of the night" if star else "That's a wrap!")
+        self.getControl(10).setLabel(star["singer"] if star else "%d song%s" % (len(sung), "" if len(sung) == 1 else "s"))
+        self.getControl(11).setLabel(star["title"] if star else "")
+        self.getControl(13).setLabel("%s from %d vote%s" % (score(star), star["votes"], "" if star["votes"] == 1 else "s")
+                                     if star else "from %d singer%s" % (singers, "" if singers == 1 else "s"))
+        self.getControl(20).setImage(self.qr)
+        self.getControl(21).setLabel("Code  [B]%s[/B]" % self.code)
+        self.getControl(200).addItems([xbmcgui.ListItem(
+            "%s - %s" % (s["singer"], s["title"]), "%g" % s["stars"] if s["votes"] else "", offscreen=True) for s in sung])
+        self.setFocusId(30)
+
+    def onClick(self, control_id):
+        if control_id == 30:
+            self.close()
+
+    def onAction(self, action):
+        if action.getId() in BACK:
+            self.close()
 
 
 class Home(xbmcgui.WindowXML):
@@ -35,6 +73,8 @@ class Home(xbmcgui.WindowXML):
         self.menu = []
         self.rows = []
         self.last_singer = ""
+        self.path = ""
+        self.ideas = []
         self.name = ""  # what to type on a phone that can't scan; made on the home network's DNS
         self.sharing = None
 
@@ -56,7 +96,8 @@ class Home(xbmcgui.WindowXML):
             if key == self.drawn:
                 return
             self.drawn = key
-        menu = [(FIND, "Find a song"), (BROWSE, "Browse songs"), (FAVOURITES, "Favourites"), (SUNG, "Sung before")]
+        menu = [(FIND, "Find a song"), (BROWSE, "Browse songs"), (SURPRISE, "Surprise me"),
+                (FAVOURITES, "Favourites"), (SUNG, "Sung before")]
         if self.conductor.playing:
             menu.append((SONG, "Back to the song"))
         if held and queue:
@@ -66,7 +107,7 @@ class Home(xbmcgui.WindowXML):
         if now:
             menu.append((SKIP, "Skip this song"))
         menu += [(HOST, "Host controls" + (" (%d to approve)" % len(pending) if pending else "")),
-                 (FINISH, "Finish karaoke")]
+                 (RECAP, "Party recap"), (FINISH, "Finish karaoke")]
         if menu != self.menu:
             control = self.getControl(MENU)
             at = self.menu[control.getSelectedPosition()][0] if self.menu else FIND
@@ -88,6 +129,14 @@ class Home(xbmcgui.WindowXML):
                                       "Singing now: %s - %s" % (now["singer"], now["title"]) if now else
                                       "Paused. Choose Carry on singing when you're ready." if held and queue else
                                       "Up next" if queue else "No songs yet. Scan the code or find a song.")
+
+    def suggest(self):
+        """Something to look at while the queue is empty."""
+        empty = not self.rows and not self.party.current
+        for control, (song, artist) in zip((502, 504, 506), random.sample(self.ideas, 3) if empty else [("", "")] * 3):
+            self.getControl(control).setLabel(song)
+            self.getControl(control + 1).setLabel(artist)
+        self.getControl(501).setLabel("How about one of these?" if empty else "")
 
     # -- choosing ---------------------------------------------------------
     def onClick(self, control_id):
@@ -128,6 +177,10 @@ class Home(xbmcgui.WindowXML):
             xbmc.executebuiltin("ActivateWindow(fullscreenvideo)")
         elif what == CARRY_ON:
             self.conductor.carry_on()
+        elif what == SURPRISE:
+            self._surprise()
+        elif what == RECAP:
+            self._recap()
         elif what == RANDOM:
             self.conductor.random_on()
         elif what == SKIP:
@@ -158,6 +211,41 @@ class Home(xbmcgui.WindowXML):
         song = self._pick(text, found, lambda s: s["channel"])
         if song:
             self._add(song)
+
+    def _busy(self, what):
+        xbmc.executebuiltin("ActivateWindow(busydialognocancel)")
+        try:
+            return what()
+        finally:
+            xbmc.executebuiltin("Dialog.Close(busydialognocancel,true)")
+
+    def _surprise(self):
+        choice = xbmcgui.Dialog().select("Surprise me", ["Pick a song for me", "Dare someone"])
+        if choice == 1:
+            singer, song = self._busy(self.conductor.dare)
+            xbmcgui.Dialog().notification("ClearKaraoke", "%s has to sing %s!" % (singer, song["title"]), time=5000)
+        while choice == 0:
+            song = self._busy(lambda: self.conductor.surprise() or self.conductor.surprise())
+            if not song:
+                raise PartyError("Couldn't find one just now. Try again.")
+            answer = xbmcgui.Dialog().yesnocustom("How about this?", song["title"], customlabel="Cancel",
+                                                  nolabel="Another", yeslabel="Sing it")
+            if answer == 1:
+                return self._add(song)
+            if answer != 0:
+                return None
+
+    def _recap(self):
+        nights = [n for n in self.party.parties if n.get("songs")]
+        if not nights:
+            raise PartyError("Who sang what will be listed here once somebody has sung.")
+        names = ["%s: %d song%s%s" % (time.strftime("%d %b %Y", time.localtime(n["at"])), len(n["songs"]),
+                                      "" if len(n["songs"]) == 1 else "s",
+                                      ", star %s" % n["star"]["singer"] if n.get("star") else "") for n in nights]
+        at = xbmcgui.Dialog().select("Party recap", names)
+        if at >= 0:
+            xbmcgui.Dialog().select(names[at], [xbmcgui.ListItem(s["singer"], "  ".join(
+                t for t in (s["title"], score(s)) if t), offscreen=True) for s in nights[at]["songs"]], useDetails=True)
 
     def _browse(self):
         lists = songs.lists(time.localtime().tm_mon)
@@ -227,6 +315,9 @@ class Home(xbmcgui.WindowXML):
                 ("Songs waiting per phone: %s" % (o["limit"] or "No limit"), self._limit),
                 ("Random songs when nobody's singing: %s" % on[o["random"]],
                  lambda: p.set_option("random", not o["random"])),
+                ("Star votes from phones: %s" % on[o["votes"]], lambda: p.set_option("votes", not o["votes"])),
+                ("Reactions from phones: %s" % on[o["reactions"]],
+                 lambda: p.set_option("reactions", not o["reactions"])),
                 ("Clear the queue", self._clear),
                 ("Share lists between TVs: %s" % self._share_state(), self._share),
                 ("Settings", lambda: xbmcaddon.Addon(ADDON_ID).openSettings()),
@@ -312,6 +403,16 @@ class Home(xbmcgui.WindowXML):
                                     if waiting else "")
         if xbmcgui.Dialog().yesno("ClearKaraoke", text, nolabel="Keep singing", yeslabel="Finish"):
             self.conductor.stopping.set()
+            if self.conductor.playing:
+                self.conductor.stop()
+            if self.conductor.thread:
+                self.conductor.thread.join(6)  # it notes the last song down
+            night = self.party.finish()
+            if night["songs"]:
+                ending = Ending("ClearKaraokeEnd.xml", self.path, "Default", "1080i", night=night, qr=self.picture,
+                                code=self.server.code)
+                ending.doModal()
+                del ending
             self.close()
         else:
             self.busy = was
@@ -331,13 +432,15 @@ def run():
     folder = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
     party, youtube = Party(folder), YouTube()
     options = {"countdown": addon.getSettingInt("countdown"), "overlay": addon.getSettingBool("overlay")}
-    conductor = Conductor(party, youtube, path, options, ideas=[
-        "%s %s" % tuple(s) for one in songs.lists(time.localtime().tm_mon) for s in one["songs"]])
+    ideas = [tuple(s) for one in songs.lists(time.localtime().tm_mon) for s in one["songs"]]
+    conductor = Conductor(party, youtube, path, options, ideas=["%s %s" % i for i in ideas])
     with open(os.path.join(path, "resources", "web", "index.html"), "rb") as f:
         page = f.read()
+    with open(os.path.join(path, "resources", "clearkaraoke-icon-2.png"), "rb") as f:
+        icon = f.read()
     try:
         phones = server.Server(party, youtube, conductor, songs.lists(time.localtime().tm_mon), page,
-                               addon.getSettingInt("port"))
+                               addon.getSettingInt("port"), icon)
     except OSError as exc:
         log("phone page not started: %r" % exc, xbmc.LOGERROR)
         xbmcgui.Dialog().ok("ClearKaraoke", "The page for phones couldn't start. Try another port in the settings.")
@@ -354,11 +457,16 @@ def run():
         home.sharing = share
         home.name = re.sub(r"[^A-Za-z0-9.-]", "", addon.getSetting("name"))[:40]
         share.begin()
+        home.path, home.ideas = path, ideas
+        conductor.idle_details = {"name": phones.address(home.name) if home.name else "", "code": phones.code,
+                                  "ideas": ideas}
         desktop.setProperty(RUNNING, str(time.time()))
-        conductor.begin(picture, os.path.join(path, "resources", "skins", "Default", "media", "clear_white.png"))
+        conductor.begin(picture, os.path.join(path, "resources", "skins", "Default", "media", "clear_white.png"),
+                        phones.code)
         log("open for phones on port %d" % phones.port)
 
         def keep_fresh():
+            ticks = 0
             while not conductor.stopping.wait(1):
                 if monitor.abortRequested():
                     conductor.stopping.set()
@@ -368,6 +476,9 @@ def run():
                 try:
                     if home.drawn is not None:
                         home.draw()
+                        if ticks % 10 == 0 or home.rows or party.current:
+                            home.suggest()
+                        ticks += 1
                 except RuntimeError:
                     pass  # the window is changing
 
