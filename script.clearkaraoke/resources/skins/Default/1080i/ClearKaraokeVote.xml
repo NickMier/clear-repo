@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<window>
+<controls>
+<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>clearkaraoke-bg.jpg</texture></control>
+<control type="image"><left>1602</left><top>36</top><width>282</width><height>322</height><texture colordiffuse="D00B1026">clear_white.png</texture></control>
+<control type="image" id="20"><left>1618</left><top>52</top><width>250</width><height>250</height><texture></texture></control>
+<control type="label" id="21"><left>1606</left><top>304</top><width>274</width><height>44</height><font>font12</font><textcolor>FFFFC83D</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="label"><left>120</left><top>90</top><width>1400</width><height>90</height><font>font60</font><textcolor>FFFFC83D</textcolor><align>left</align><aligny>center</aligny><label>What should everybody sing?</label></control>
+<control type="label" id="10"><left>120</left><top>190</top><width>1400</width><height>60</height><font>font13</font><textcolor>FFFFFFFF</textcolor><align>left</align><aligny>center</aligny><label></label></control>
+<control type="label" id="11"><left>120</left><top>300</top><width>1000</width><height>60</height><font>font37</font><textcolor>FFFFFFFF</textcolor><align>left</align><aligny>center</aligny><label></label></control>
+<control type="label" id="31"><left>120</left><top>356</top><width>1000</width><height>44</height><font>font12</font><textcolor>FF8F9BB3</textcolor><align>left</align><aligny>center</aligny><label></label></control>
+<control type="image"><left>120</left><top>408</top><width>1000</width><height>24</height><texture colordiffuse="FF1C2447">clear_white.png</texture></control>
+<control type="image" id="41"><left>120</left><top>408</top><width>8</width><height>24</height><texture colordiffuse="FFFFC83D">clear_white.png</texture></control>
+<control type="label" id="71"><left>1150</left><top>390</top><width>150</width><height>60</height><font>font37</font><textcolor>FFFFFFFF</textcolor><align>left</align><aligny>center</aligny><label></label></control>
+<control type="label" id="12"><left>120</left><top>480</top><width>1000</width><height>60</height><font>font37</font><textcolor>FFFFFFFF</textcolor><align>left</align><aligny>center</aligny><label></label></control>
+<control type="label" id="32"><left>120</left><top>536</top><width>1000</width><height>44</height><font>font12</font><textcolor>FF8F9BB3</textcolor><align>left</align><aligny>center</aligny><label></label></control>
+<control type="image"><left>120</left><top>588</top><width>1000</width><height>24</height><texture colordiffuse="FF1C2447">clear_white.png</texture></control>
+<control type="image" id="42"><left>120</left><top>588</top><width>8</width><height>24</height><texture colordiffuse="FFFFC83D">clear_white.png</texture></control>
+<control type="label" id="72"><left>1150</left><top>570</top><width>150</width><height>60</height><font>font37</font><textcolor>FFFFFFFF</textcolor><align>left</align><aligny>center</aligny><label></label></control>
+<control type="label" id="13"><left>120</left><top>660</top><width>1000</width><height>60</height><font>font37</font><textcolor>FFFFFFFF</textcolor><align>left</align><aligny>center</aligny><label></label></control>
+<control type="label" id="33"><left>120</left><top>716</top><width>1000</width><height>44</height><font>font12</font><textcolor>FF8F9BB3</textcolor><align>left</align><aligny>center</aligny><label></label></control>
+<control type="image"><left>120</left><top>768</top><width>1000</width><height>24</height><texture colordiffuse="FF1C2447">clear_white.png</texture></control>
+<control type="image" id="43"><left>120</left><top>768</top><width>8</width><height>24</height><texture colordiffuse="FFFFC83D">clear_white.png</texture></control>
+<control type="label" id="73"><left>1150</left><top>750</top><width>150</width><height>60</height><font>font37</font><textcolor>FFFFFFFF</textcolor><align>left</align><aligny>center</aligny><label></label></control>
+<control type="label" id="14"><left>120</left><top>840</top><width>1000</width><height>60</height><font>font37</font><textcolor>FFFFFFFF</textcolor><align>left</align><aligny>center</aligny><label></label></control>
+<control type="label" id="34"><left>120</left><top>896</top><width>1000</width><height>44</height><font>font12</font><textcolor>FF8F9BB3</textcolor><align>left</align><aligny>center</aligny><label></label></control>
+<control type="image"><left>120</left><top>948</top><width>1000</width><height>24</height><texture colordiffuse="FF1C2447">clear_white.png</texture></control>
+<control type="image" id="44"><left>120</left><top>948</top><width>8</width><height>24</height><texture colordiffuse="FFFFC83D">clear_white.png</texture></control>
+<control type="label" id="74"><left>1150</left><top>930</top><width>150</width><height>60</height><font>font37</font><textcolor>FFFFFFFF</textcolor><align>left</align><aligny>center</aligny><label></label></control>
+<control type="label"><left>1420</left><top>560</top><width>440</width><height>60</height><font>font13</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label>Vote on your phone</label></control>
+<control type="label"><left>1420</left><top>620</top><width>440</width><height>50</height><font>font12</font><textcolor>FF8F9BB3</textcolor><align>center</align><aligny>center</aligny><label>Votes close early when</label></control>
+<control type="label"><left>1420</left><top>664</top><width>440</width><height>50</height><font>font12</font><textcolor>FF8F9BB3</textcolor><align>center</align><aligny>center</aligny><label>everybody has picked</label></control>
+</controls>
+</window>

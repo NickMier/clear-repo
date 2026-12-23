@@ -49,10 +49,11 @@ class NextUp(xbmcgui.WindowXMLDialog):
         return super().__new__(cls, *args)
 
     def __init__(self, *args, entry=None, after="", qr="", seconds=10, wanted=None, last="", code="", score="",
-                 waiting=None):
+                 waiting=None, faces=None):
         super().__init__(*args)
         self.entry, self.after, self.qr, self.seconds, self.wanted = entry, after, qr, seconds, wanted
         self.last, self.code, self.score, self.waiting = last, code, score, waiting
+        self.faces, self.shown = faces, None
         self.answer = "play"
         self.closed = threading.Event()
 
@@ -74,6 +75,11 @@ class NextUp(xbmcgui.WindowXMLDialog):
             names, left = self.waiting(), int(end - time.time() + 0.99)
             if left <= -ANSWER_WAIT or left <= 0 and not names:
                 break
+            faces = self.faces()
+            if faces != self.shown:
+                self.shown = faces
+                for control in range(4):
+                    self.getControl(41 + control).setImage(faces[control] if control < len(faces) else "", False)
             self.getControl(10).setLabel(self.entry["singer"])
             self.getControl(13).setLabel("Starting in %d" % left if left > 0 else "Waiting for %s to say yes" % together(names))
             self.closed.wait(0.25)
@@ -104,8 +110,9 @@ class Idle(xbmcgui.WindowXMLDialog):
     def __new__(cls, *args, **kwargs):
         return super().__new__(cls, *args)
 
-    def __init__(self, *args, qr="", name="", code="", ideas=(), wanted=None):
+    def __init__(self, *args, qr="", name="", code="", ideas=(), wanted=None, wall=None):
         super().__init__(*args)
+        self.wall = wall
         self.qr, self.name, self.code, self.ideas, self.wanted = qr, name, code, ideas, wanted
         self.closed = threading.Event()
 
@@ -122,6 +129,16 @@ class Idle(xbmcgui.WindowXMLDialog):
                 for control, (song, artist) in zip((31, 33, 35), random.sample(self.ideas, 3)):
                     self.getControl(control).setLabel(song)
                     self.getControl(control + 1).setLabel(artist)
+                wall = self.wall()
+                selfies = bool(wall) and ticks % 32 == 0  # ideas and selfies take turns
+                if selfies:
+                    for control, (name, picture) in enumerate(random.sample(wall, min(6, len(wall)))):
+                        self.getControl(51 + control).setImage(picture, False)
+                        self.getControl(61 + control).setLabel(name)
+                    for control in range(len(wall), 6):
+                        self.getControl(51 + control).setImage("")
+                        self.getControl(61 + control).setLabel("")
+                self.setProperty("selfies", "1" if selfies else "")
             ticks += 1
             self.closed.wait(0.5)
         self.leave()
@@ -145,6 +162,7 @@ class Floating:
     def __init__(self, media):
         self.media, self.window, self.up = media, None, []  # [(when it goes, control)]
         self.bar = None  # the crowd meter: (its background, its filling)
+        self.banner, self.free_at = [], 0  # what is at the top now, and when the next can come
 
     def _k(self):
         self.window = self.window or xbmcgui.Window(FULLSCREEN)
@@ -182,7 +200,42 @@ class Floating:
         panel = self._image(260, 36, 1240, 110, "clear_white.png", "E00B1026")
         label = xbmcgui.ControlLabel(int(270 * k), int(36 * k), int(1220 * k), int(110 * k), text, "font13", "FFFFC83D",
                                      alignment=6)
-        self._add(shown + [(panel, [out]), (label, [out])], long)
+        if shown:
+            self._add(shown, long)
+        self._put_up([(panel, [out]), (label, [out])], long)
+
+    def _put_up(self, shown, lasts):
+        """At the top of the picture, instead of what is there."""
+        old = [c for _when, c in self.up if any(c is b for b in self.banner)]
+        if old:
+            self._take_away(old)
+            self.up = [u for u in self.up if not any(u[1] is c for c in old)]
+        self._add(shown, lasts)
+        self.banner, self.free_at = [c for c, _moves in shown], time.time() + lasts + 0.3
+
+    def _from_phone(self, kind, name, text, picture):
+        """A shout-out or a new selfie slides in at the top."""
+        k = self._k()
+        lasts = 7 if kind == "shout" else 6
+        moves = [("conditional", "effect=slide start=0,%d end=0,0 time=500 tween=back easing=out condition=true"
+                  % int(-460 * k)), ("conditional", "effect=fade start=100 end=0 time=600 delay=%d condition=true"
+                                     % (lasts * 1000 - 700))]
+        if kind == "photo":
+            shown = [self._image(60, 36, 330, 384, "clear_white.png", "F0FFFFFF"), self._image(75, 51, 300, 300, picture),
+                     self._label(75, 348, 300, 62, name, "FF0B1026", 6)]
+        else:
+            left = 410 if picture else 290
+            shown = [self._image(260, 36, 1240, 130, "clear_white.png", "E80B1026")]
+            if picture:
+                shown.append(self._image(268, 44, 114, 114, picture))
+            shown += [self._label(left, 40, 1480 - left, 50, name, "FFFFC83D", 4, "font12"),
+                      self._label(left, 88, 1480 - left, 70, text, "FFFFFFFF", 4)]
+        self._put_up([(c, moves) for c in shown], lasts)
+
+    def _label(self, x, y, w, h, text, colour, alignment, font="font13"):
+        k = self._k()
+        return xbmcgui.ControlLabel(int(x * k), int(y * k), int(w * k), int(h * k), text, font, colour,
+                                    alignment=alignment)
 
     def _meter(self, level):
         k = self._k()
@@ -209,8 +262,13 @@ class Floating:
         if gone:
             self._take_away(gone)
             self.up = [u for u in self.up if u[0] > now]
-        while party.shows:
+        while party.shows and (party.shows[0][0] != "note" or now >= self.free_at):
             self._big(*party.shows.popleft())
+            now = time.time()
+        if now >= self.free_at:
+            item = party.next_shout()
+            if item:
+                self._from_phone(*item)
         with party.lock:
             self._meter(party.level() if party.options["meter"] and party.current else 0)
         new = []
@@ -240,7 +298,7 @@ class Floating:
             self._take_away([c for _when, c in self.up])
         if self.bar:
             self._take_away(self.bar)
-        self.up, self.window, self.bar = [], None, None
+        self.up, self.window, self.bar, self.banner, self.free_at = [], None, None, [], 0
 
 
 class Wheel(xbmcgui.WindowXMLDialog):
@@ -249,8 +307,9 @@ class Wheel(xbmcgui.WindowXMLDialog):
     def __new__(cls, *args, **kwargs):
         return super().__new__(cls, *args)
 
-    def __init__(self, *args, singer="", place=0, challenge="", wanted=None):
+    def __init__(self, *args, singer="", place=0, challenge="", wanted=None, sound=None):
         super().__init__(*args)
+        self.sound = sound
         self.singer, self.place, self.challenge, self.wanted = singer, place, challenge, wanted
         self.closed = threading.Event()
 
@@ -262,6 +321,7 @@ class Wheel(xbmcgui.WindowXMLDialog):
         self.getControl(40).setAnimations([(
             "conditional", "effect=rotate start=0 end=%d center=560,560 time=4500 tween=cubic easing=out condition=true"
             % turn)])
+        self.sound("wheel")
         threading.Thread(target=self._show, daemon=True).start()
 
     def _show(self):
@@ -272,6 +332,7 @@ class Wheel(xbmcgui.WindowXMLDialog):
             if not self.closed.is_set() and wait == 4.7:
                 self.getControl(12).setLabel("Lucky you!" if self.place == LUCKY else "Your challenge")
                 self.getControl(11).setText(self.challenge)
+                self.sound("tada")
         self.leave()
 
     def leave(self):
@@ -287,7 +348,59 @@ class Wheel(xbmcgui.WindowXMLDialog):
         self.leave()
 
 
-INTRO, OUTRO = 15, 12  # seconds with the QR code at its full size
+class Ballot(xbmcgui.WindowXMLDialog):
+    """The crowd picks a song: four to choose from, with the votes coming in."""
+
+    def __new__(cls, *args, **kwargs):
+        return super().__new__(cls, *args)
+
+    def __init__(self, *args, ballot=None, party=None, qr="", code="", wanted=None):
+        super().__init__(*args)
+        self.ballot, self.party, self.qr, self.code, self.wanted = ballot, party, qr, code, wanted
+        self.closed = threading.Event()
+
+    def onInit(self):
+        self.getControl(20).setImage(self.qr)
+        self.getControl(21).setLabel("Code  [B]%s[/B]" % self.code)
+        for i, (song, artist) in enumerate(self.ballot["songs"]):
+            self.getControl(11 + i).setLabel(song)
+            self.getControl(31 + i).setLabel(artist)
+        threading.Thread(target=self._watch, daemon=True).start()
+
+    def _watch(self):
+        b, end = self.ballot, None
+        while not self.closed.is_set() and self.wanted() and (end is None or time.time() < end):
+            with self.party.lock:
+                counts, winner, done = self.party.count(b), b["winner"], b["done"]
+            for i, n in enumerate(counts):
+                self.getControl(41 + i).setWidth(max(8, int(1000 * n / max(1, sum(counts)))))
+                self.getControl(71 + i).setLabel(str(n) if n else "")
+            left = int(b["ends"] - time.time() + 0.99)
+            if winner is None:
+                self.getControl(10).setLabel("%d second%s left to vote" % (left, "" if left == 1 else "s") if left > 0 else "")
+            elif winner < 0:
+                self.getControl(10).setLabel("Nobody voted this time")
+            else:
+                self.getControl(11 + winner).setLabel("[COLOR FFFFC83D][B]%s[/B][/COLOR]" % b["songs"][winner][0])
+                self.getControl(10).setLabel(b.get("said") or "The crowd has spoken! Finding it...")
+            if done and end is None:
+                end = time.time() + 3.5
+                if winner is not None and winner >= 0:
+                    self.party.sound("tada")
+            self.closed.wait(0.25)
+        self.leave()
+
+    def leave(self):
+        if not self.closed.is_set():
+            self.closed.set()
+            self.close()
+
+    def onAction(self, action):
+        if action.getId() in BACK:
+            self.ballot["hidden"] = True
+            self.leave()
+
+
 FADE, SMALL, SOLID = range(3)  # the setting: shrink and turn see-through, only shrink, stay big
 SHAPES = {  # panel, code picture, party code, who is next; and how strong
     True: ((1602, 36, 282, 362), (1618, 52, 250, 250), (1606, 304, 274, 44), (1606, 346, 274, 44), "FF", "D0"),
@@ -296,7 +409,7 @@ SHAPES = {  # panel, code picture, party code, who is next; and how strong
 
 
 class Overlay:
-    """The QR code in the top right corner of the video. It shrinks and turns see-through while the words are on."""
+    """The QR code in the top right corner of the video. Small and see-through while a song plays, full size when paused."""
 
     def __init__(self, qr, white, code, style=0):
         self.qr, self.white, self.code, self.style = qr, white, code, style
@@ -433,6 +546,13 @@ class Conductor(xbmc.Player):
         self.qr, self.white, self.code = qr, white, code
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
+        threading.Thread(target=self._make_sounds, daemon=True).start()
+
+    def _make_sounds(self):
+        folder = os.path.join(self.path, "resources", "sounds")
+        while not self.stopping.wait(0.1):
+            while self.party.sounds:
+                xbmc.playSFX(os.path.join(folder, self.party.sounds.popleft() + ".wav"), False)
 
     def end(self):
         self.stopping.set()
@@ -446,6 +566,11 @@ class Conductor(xbmc.Player):
         self.floating = Floating(os.path.dirname(self.white))
         while not self.stopping.wait(0.4):
             try:
+                self._votes()
+                ballot = self.party.ballot
+                if ballot and not ballot["hidden"] and not self.user_busy() and not self.isPlaying():
+                    self._ballot(ballot)
+                    continue
                 if self.user_busy() or self.isPlaying():
                     self.touched()
                     continue
@@ -479,12 +604,54 @@ class Conductor(xbmc.Player):
         idea = self.bag.pop() if self.bag else ""
         if not idea:
             return random.choice(self.party.favourites) if self.party.favourites else None
+        return self._version_of(idea)
+
+    def _version_of(self, idea):
+        """The first karaoke version YouTube has of 'song artist', or None."""
         try:
             found = self.youtube.search(idea)
         except Exception as exc:
-            log("no random song: %r" % exc)
+            log("no song for %s: %r" % (idea, exc))
             return None
         return next((s for s in found if len(yt.words(s["title"]) & yt.words(idea)) >= 2), None)
+
+    # -- the crowd picks ---------------------------------------------------
+    def crowd_vote(self):
+        return self.party.open_ballot(self.idle_details.get("ideas") or [])
+
+    def _votes(self):
+        """When a crowd vote is over, its song is fetched in the background."""
+        order = self.party.close_ballot()
+        if order:
+            threading.Thread(target=self._fetch, args=(order,), daemon=True).start()
+
+    def _fetch(self, order):
+        text = "Couldn't find that one on YouTube. Try another vote."
+        try:
+            for title, artist in order[:3]:
+                song = self._version_of("%s %s" % (title, artist))
+                if song:
+                    self.party.add_everyone(song)
+                    text = "The crowd picked %s. Everybody sings!" % title
+                    return
+        finally:
+            self.party.end_ballot(text)
+
+    def _ballot(self, ballot):
+        window = Ballot("ClearKaraokeVote.xml", self.path, "Default", "1080i", ballot=ballot, party=self.party, qr=self.qr,
+                        code=self.code, wanted=lambda: not self.stopping.is_set())
+        self.party.shows.clear()
+        votes = threading.Thread(target=self._keep_counting, args=(ballot,), daemon=True)
+        votes.start()
+        window.doModal()
+        window.closed.set()
+        del window
+        if not ballot["hidden"]:
+            self.party.shows.clear()
+
+    def _keep_counting(self, ballot):
+        while not ballot["done"] and not ballot["hidden"] and not self.stopping.wait(0.3):
+            self._votes()
 
     def dare(self):
         """Somebody here gets a song they didn't choose. Returns what was added."""
@@ -570,7 +737,7 @@ class Conductor(xbmc.Player):
         if not spun:
             return
         window = Wheel("ClearKaraokeWheel.xml", self.path, "Default", "1080i", singer=entry["singer"], place=spun[0],
-                       challenge=spun[1], wanted=lambda: not self.skipping and not self.stopping.is_set())
+                       challenge=spun[1], sound=self.party.sound, wanted=lambda: not self.skipping and not self.stopping.is_set())
         self.window = window
         window.doModal()
         self.window = None
@@ -584,7 +751,8 @@ class Conductor(xbmc.Player):
 
     def _idle(self):
         window = Idle("ClearKaraokeIdle.xml", self.path, "Default", "1080i", qr=self.qr, wanted=lambda: not (
-            self.stopping.is_set() or self.party.queue or self.party.pending or self.isPlaying()), **self.idle_details)
+            self.stopping.is_set() or self.party.queue or self.party.pending or self.party.ballot or self.isPlaying()),
+                      wall=self.party.wall, **self.idle_details)
         window.doModal()
         window.closed.set()
         del window
@@ -601,7 +769,7 @@ class Conductor(xbmc.Player):
                     last = "%s scored %g out of 5 from %d vote%s" % (on["singer"], stars, votes, "" if votes == 1 else "s")
         window = NextUp("ClearKaraokeNext.xml", self.path, "Default", "1080i", entry=entry, qr=self.qr, last=last,
                         code=self.code, score=score_line(self.party.scores()),
-                        waiting=lambda: self.party.waiting_for(entry),
+                        waiting=lambda: self.party.waiting_for(entry), faces=lambda: self.party.faces_of(entry),
                         after="%s - %s" % (after["singer"], after["title"]) if after else "",
                         seconds=self.options["countdown"],
                         wanted=lambda: not self.skipping and not self.stopping.is_set())
@@ -670,13 +838,14 @@ class Conductor(xbmc.Player):
         self.playing, self.event = True, None
         if not xbmc.getCondVisibility("Window.IsActive(fullscreenvideo)"):
             xbmc.executebuiltin("ActivateWindow(fullscreenvideo)")
-        began, near_end, gone, big, nudged = time.time(), False, None, True, False
+        began, near_end, gone, nudged = time.time(), False, None, False
         if give_way:
             self.party.shows.clear()
         while not self.stopping.is_set():
             if self.event in ("ended", "stopped", "error"):
                 break
-            if give_way and self.party.queue and not self.party.held and not self.user_busy():
+            self._votes()
+            if give_way and (self.party.queue or self.party.ballot) and not self.party.held and not self.user_busy():
                 self.stop()
                 return "gave way"
             if self.isPlaying():
@@ -688,7 +857,6 @@ class Conductor(xbmc.Player):
                 try:
                     total, at = self.getTotalTime(), self.getTime()
                     near_end = total > 20 and total - at < 6
-                    big = at < INTRO or (total > 60 and total - at < OUTRO) or self.is_paused
                     if total > 20 and at > total + 3:  # Kodi can sit on the last picture for ever
                         self.stop()
                         self.event = "ended"
@@ -708,7 +876,7 @@ class Conductor(xbmc.Player):
             if self.options["overlay"]:
                 with self.party.lock:
                     after = self.party.queue[0]["singer"] if self.party.queue else ""
-                overlay.show("Next: " + after if after else "Scan to sing", big)
+                overlay.show("Next: " + after if after else "Scan to sing", self.is_paused)  # some words start straight away
             xbmc.sleep(200)
         self.sang_enough = self.sang_enough or self.event == "ended"
         return "ended" if self.event == "ended" else "stopped"

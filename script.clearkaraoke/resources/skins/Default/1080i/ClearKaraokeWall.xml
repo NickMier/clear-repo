@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<window>
+<controls>
+<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>clearkaraoke-bg.jpg</texture></control>
+<control type="image"><left>1602</left><top>36</top><width>282</width><height>322</height><texture colordiffuse="D00B1026">clear_white.png</texture></control>
+<control type="image" id="20"><left>1618</left><top>52</top><width>250</width><height>250</height><texture></texture></control>
+<control type="label" id="21"><left>1606</left><top>304</top><width>274</width><height>44</height><font>font12</font><textcolor>FFFFC83D</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="image" id="101"><left>72</left><top>36</top><width>290</width><height>290</height><texture></texture></control>
+<control type="label" id="201"><left>72</left><top>326</top><width>290</width><height>46</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="image" id="102"><left>444</left><top>36</top><width>290</width><height>290</height><texture></texture></control>
+<control type="label" id="202"><left>444</left><top>326</top><width>290</width><height>46</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="image" id="103"><left>816</left><top>36</top><width>290</width><height>290</height><texture></texture></control>
+<control type="label" id="203"><left>816</left><top>326</top><width>290</width><height>46</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="image" id="104"><left>1188</left><top>36</top><width>290</width><height>290</height><texture></texture></control>
+<control type="label" id="204"><left>1188</left><top>326</top><width>290</width><height>46</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="image" id="105"><left>72</left><top>380</top><width>290</width><height>290</height><texture></texture></control>
+<control type="label" id="205"><left>72</left><top>670</top><width>290</width><height>46</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="image" id="106"><left>444</left><top>380</top><width>290</width><height>290</height><texture></texture></control>
+<control type="label" id="206"><left>444</left><top>670</top><width>290</width><height>46</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="image" id="107"><left>816</left><top>380</top><width>290</width><height>290</height><texture></texture></control>
+<control type="label" id="207"><left>816</left><top>670</top><width>290</width><height>46</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="image" id="108"><left>1188</left><top>380</top><width>290</width><height>290</height><texture></texture></control>
+<control type="label" id="208"><left>1188</left><top>670</top><width>290</width><height>46</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="image" id="109"><left>1560</left><top>380</top><width>290</width><height>290</height><texture></texture></control>
+<control type="label" id="209"><left>1560</left><top>670</top><width>290</width><height>46</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="image" id="110"><left>72</left><top>724</top><width>290</width><height>290</height><texture></texture></control>
+<control type="label" id="210"><left>72</left><top>1014</top><width>290</width><height>46</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="image" id="111"><left>444</left><top>724</top><width>290</width><height>290</height><texture></texture></control>
+<control type="label" id="211"><left>444</left><top>1014</top><width>290</width><height>46</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="image" id="112"><left>816</left><top>724</top><width>290</width><height>290</height><texture></texture></control>
+<control type="label" id="212"><left>816</left><top>1014</top><width>290</width><height>46</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="image" id="113"><left>1188</left><top>724</top><width>290</width><height>290</height><texture></texture></control>
+<control type="label" id="213"><left>1188</left><top>1014</top><width>290</width><height>46</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+<control type="image" id="114"><left>1560</left><top>724</top><width>290</width><height>290</height><texture></texture></control>
+<control type="label" id="214"><left>1560</left><top>1014</top><width>290</width><height>46</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label></label></control>
+</controls>
+</window>

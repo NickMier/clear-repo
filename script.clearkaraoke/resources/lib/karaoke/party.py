@@ -9,6 +9,7 @@ import threading
 import time
 
 from .crowd import MAX_GROUP, Crowd
+from .fun import Fun
 
 OPTIONS = {
     "locked": False,  # no new songs from phones
@@ -18,8 +19,13 @@ OPTIONS = {
     "votes": True,  # phones give each song 1 to 5 stars
     "reactions": True,  # claps and hearts from phones float up the TV
     "meter": True,  # everybody taps to fill the crowd meter
-    "buzzer": True,  # one golden buzzer each a night
+    "buzzer": True,  # golden buzzers
+    "buzzers": 5,  # how many each a night (0 = no limit)
     "teams": False,  # red against blue
+    "shouts": True,  # messages from phones on the TV
+    "selfies": True,  # pictures from phones on the TV
+    "check": False,  # the host sees messages and pictures first
+    "effects": True,  # sound effects over the song
     "wheel": 1,  # wheel of doom before a song: 0 never, 1 now and then, 2 always
     "limit": 3,  # songs waiting per phone (0 = no limit)
 }
@@ -40,7 +46,7 @@ def tidy(text, longest=80):
     return " ".join(text.replace("[", "(").replace("]", ")").split())[:longest].strip()
 
 
-class Party(Crowd):
+class Party(Crowd, Fun):
     Error, clean = PartyError, staticmethod(tidy)
 
     def __init__(self, folder):
@@ -75,6 +81,7 @@ class Party(Crowd):
         self.held = False  # nothing starts by itself until someone carries on
         self.version = 0
         self._crowd_begins()
+        self._fun_begins()
 
     # -- files ------------------------------------------------------------
     def _read(self, name, default):
@@ -159,6 +166,15 @@ class Party(Crowd):
             self._insert(entry)
             return "queued"
 
+    def add_everyone(self, song):
+        """The song the crowd picked goes next, for the whole room."""
+        with self.lock:
+            self.queue.insert(0, {
+                "id": secrets.token_hex(4), "v": song["v"], "title": song["title"], "channel": song.get("channel", ""),
+                "singer": "Everybody", "owner": "tv", "dare": False, "singers": [], "asking": [], "by": "The crowd",
+                "all": True})
+            self._changed()
+
     def _find(self, where, entry_id):
         for i, entry in enumerate(where):
             if entry["id"] == entry_id:
@@ -200,7 +216,7 @@ class Party(Crowd):
             raise PartyError("No such option.")
         with self.lock:
             was = self.options[name]
-            most = {"limit": 20, "wheel": 2}.get(name)
+            most = {"limit": 20, "wheel": 2, "buzzers": 20}.get(name)
             self.options[name] = max(0, min(most, int(value))) if most else bool(value)
             if name == "teams" and value and not was:
                 self.shuffle_teams()
@@ -246,23 +262,27 @@ class Party(Crowd):
         with self.lock:
             if self.current and sung:
                 e = self.current
-                self.vote_on = e
+                if not e.get("all"):  # nobody scores themselves
+                    self.vote_on = e
                 self.night["songs"].append(dict(
                     {k: e[k] for k in ("id", "v", "title", "singer")}, teams=self.teams_of(e),
+                    names=[self.players[i]["name"] for i in e["singers"] if i in self.players],
                     meter=e.get("meter", 0), buzzers=e.get("buzzers", [])))
                 self._save_night()
-                self.sung = [{"v": e["v"], "title": e["title"], "channel": e["channel"], "singer": e["singer"],
-                              "at": int(time.time())}] + [
-                    s for s in self.sung if not (s["v"] == e["v"] and s["singer"].casefold() == e["singer"].casefold())]
-                del self.sung[KEEP_SUNG:]
-                self._write("sung.json", self.sung)
+                if not e.get("all"):
+                    self.sung = [{"v": e["v"], "title": e["title"], "channel": e["channel"], "singer": e["singer"],
+                                  "at": int(time.time())}] + [
+                        s for s in self.sung
+                        if not (s["v"] == e["v"] and s["singer"].casefold() == e["singer"].casefold())]
+                    del self.sung[KEEP_SUNG:]
+                    self._write("sung.json", self.sung)
             self.current = None
             self._changed()
 
     # -- the crowd ---------------------------------------------------------
     def open_vote(self, entry):
         with self.lock:
-            if self.vote_on is not entry:
+            if self.vote_on is not entry and not entry.get("all"):
                 self.vote_on = entry
                 self._changed()
 

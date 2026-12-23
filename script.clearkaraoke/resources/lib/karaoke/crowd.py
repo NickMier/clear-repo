@@ -51,10 +51,14 @@ class Crowd:
     def _named(self, name):
         return next((p for p in self.players.values() if p["name"].casefold() == name.casefold()), None)
 
+    def named(self, name):
+        """The id for a name, or None."""
+        return (self._named(name) or {}).get("id")
+
     def _new_player(self, name, device="", face="mic"):
         if len(self.players) >= MAX_PLAYERS:
             raise self.Error("The party is full.")
-        p = {"id": secrets.token_hex(4), "name": name, "face": face, "device": device, "team": "", "buzzed": False}
+        p = {"id": secrets.token_hex(4), "name": name, "face": face, "device": device, "team": "", "buzzers": 0}
         self.players[p["id"]] = p
         if self.options["teams"]:
             p["team"] = self._smaller_team()
@@ -108,6 +112,7 @@ class Crowd:
         """The host removes someone, and their songs with them."""
         with self.lock:
             if self.players.pop(player_id, None):
+                self._fun_goodbye(player_id)
                 for where in (self.queue, self.pending):
                     for e in list(where):
                         self._drop_out(where, e, player_id)
@@ -163,7 +168,7 @@ class Crowd:
             entry["asking"] = []
             self._label(entry)
             self._changed()
-            return bool(entry["singers"])
+            return bool(entry["singers"]) or bool(entry.get("all"))
 
     def waiting_for(self, entry):
         """Names of those who haven't answered yet."""
@@ -227,24 +232,38 @@ class Crowd:
                 self._energy, self._rest_until = 0.0, now + 15
                 self.current["meter"] = self.current.get("meter", 0) + 1
                 self.shows.append(("crowd", "The crowd goes wild!"))
+                self.sound("cheer")
                 self._changed()
                 return 100
             return int(level * 100)
 
     def buzz(self, device):
-        """The golden buzzer: once a night each."""
+        """The golden buzzer: a few a night each, one a song."""
         with self.lock:
             me = self.player(device)
             if not self.options["buzzer"] or not me or not self.current:
                 raise self.Error("Save it for a song!")
             if me["id"] in self.current["singers"]:
                 raise self.Error("Not for your own song!")
-            if me["buzzed"]:
-                raise self.Error("You've used your golden buzzer tonight.")
-            me["buzzed"] = True
+            if not self.buzzers_left(me):
+                raise self.Error("You've used all your golden buzzers tonight.")
+            if self.buzzed(me):
+                raise self.Error("One golden buzzer a song!")
+            me["buzzers"] += 1
             self.current.setdefault("buzzers", []).append(me["name"])
+            self.current.setdefault("buzzed", []).append(me["id"])
             self.shows.append(("gold", "%s hit the golden buzzer!" % me["name"]))
+            self.sound("fanfare")
             self._changed()
+
+    def buzzers_left(self, player):
+        """How many golden buzzers someone still has tonight; the host sets how many everybody gets."""
+        most = self.options["buzzers"]
+        return max(0, most - player["buzzers"]) if most else 99
+
+    def buzzed(self, player):
+        """Has this person hit it for the song that is on?"""
+        return bool(self.current) and player["id"] in self.current.get("buzzed", ())
 
     # -- wheel of doom -----------------------------------------------------
     def spin(self):

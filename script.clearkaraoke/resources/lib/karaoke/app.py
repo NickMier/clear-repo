@@ -11,7 +11,7 @@ import xbmcaddon
 import xbmcgui
 import xbmcvfs
 
-from . import clear_search, qr, server, sharing, songs
+from . import clear_search, qr, server, sharing, songs, sounds
 from .conductor import BACK, PLAY, Conductor, log, score_line
 from .crowd import MAX_GROUP, together
 from .party import Party, PartyError
@@ -20,7 +20,7 @@ from .youtube import SearchError, YouTube
 ADDON_ID = "script.clearkaraoke"
 RUNNING = "clearkaraoke.running"
 MENU, QUEUE = 100, 200
-FIND, BROWSE, FAVOURITES, SUNG, SONG, CARRY_ON, SKIP, HOST, FINISH, RANDOM, SURPRISE, RECAP = range(12)
+FIND, BROWSE, FAVOURITES, SUNG, SONG, CARRY_ON, SKIP, HOST, FINISH, RANDOM, SURPRISE, RECAP, VOTE, WALL = range(14)
 CONTEXT = 117
 NEW_SINGER, TOGETHER = "Someone else...", "Several people together..."
 WHEEL = ["Never", "Now and then", "Every song"]
@@ -36,8 +36,9 @@ class Ending(xbmcgui.WindowXMLDialog):
     def __new__(cls, *args, **kwargs):
         return super().__new__(cls, *args)
 
-    def __init__(self, *args, night=None, qr="", code=""):
+    def __init__(self, *args, night=None, qr="", code="", faces=()):
         super().__init__(*args)
+        self.faces = faces
         self.night, self.qr, self.code = night, qr, code
 
     def onInit(self):
@@ -50,6 +51,8 @@ class Ending(xbmcgui.WindowXMLDialog):
                                      if star else "from %d singer%s" % (singers, "" if singers == 1 else "s"))
         self.getControl(20).setImage(self.qr)
         self.getControl(21).setLabel("Code  [B]%s[/B]" % self.code)
+        for i, picture in enumerate(self.faces):
+            self.getControl(41 + i).setImage(picture, False)
         scores = self.night.get("scores")
         if scores:
             first, second = sorted(scores, key=lambda t: -scores[t])
@@ -66,6 +69,50 @@ class Ending(xbmcgui.WindowXMLDialog):
     def onAction(self, action):
         if action.getId() in BACK:
             self.close()
+
+
+class Wall(xbmcgui.WindowXMLDialog):
+    """Tonight's selfies."""
+
+    PLACES = 14
+
+    def __new__(cls, *args, **kwargs):
+        return super().__new__(cls, *args)
+
+    def __init__(self, *args, photos=None, qr="", code="", wanted=None):
+        super().__init__(*args)
+        self.photos, self.qr, self.code, self.wanted = photos, qr, code, wanted
+        self.closed = threading.Event()
+
+    def onInit(self):
+        self.getControl(20).setImage(self.qr)
+        self.getControl(21).setLabel("Code  [B]%s[/B]" % self.code)
+        threading.Thread(target=self._watch, daemon=True).start()
+
+    def _watch(self):
+        shown, first, turned = None, 0, time.time()
+        while not self.closed.is_set() and self.wanted():
+            photos = self.photos()
+            if len(photos) > self.PLACES and time.time() - turned > 10:  # more than fit: the next lot
+                first, turned = (first + self.PLACES) % len(photos), time.time()
+            page = (photos + photos)[first:first + min(self.PLACES, len(photos))]
+            if page != shown:
+                shown = page
+                for i in range(self.PLACES):
+                    name, picture = page[i] if i < len(page) else ("", "")
+                    self.getControl(101 + i).setImage(picture, False)
+                    self.getControl(201 + i).setLabel(name)
+            self.closed.wait(0.5)
+        self.leave()
+
+    def leave(self):
+        if not self.closed.is_set():
+            self.closed.set()
+            self.close()
+
+    def onAction(self, action):
+        if action.getId() in BACK or action.getId() == 7:
+            self.leave()
 
 
 class Home(xbmcgui.WindowXML):
@@ -105,6 +152,8 @@ class Home(xbmcgui.WindowXML):
             self.drawn = key
         menu = [(FIND, "Find a song"), (BROWSE, "Browse songs"), (SURPRISE, "Surprise me"),
                 (FAVOURITES, "Favourites"), (SUNG, "Sung before")]
+        if not p.ballot and any(q["device"] for q in p.players.values()):
+            menu.append((VOTE, "Crowd picks a song"))
         if self.conductor.playing:
             menu.append((SONG, "Back to the song"))
         if held and queue:
@@ -113,7 +162,10 @@ class Home(xbmcgui.WindowXML):
             menu.append((RANDOM, "Play random songs"))
         if now:
             menu.append((SKIP, "Skip this song"))
-        menu += [(HOST, "Host controls" + (" (%d to approve)" % len(pending) if pending else "")),
+        if p.photos:
+            menu.append((WALL, "Selfie wall"))
+        waiting = len(pending) + len(p.to_check())
+        menu += [(HOST, "Host controls" + (" (%d to approve)" % waiting if waiting else "")),
                  (RECAP, "Party recap"), (FINISH, "Finish karaoke")]
         self.getControl(202).setLabel(self.joined[0] if self.joined else score_line(p.scores()))
         if menu != self.menu:
@@ -211,6 +263,17 @@ class Home(xbmcgui.WindowXML):
             self.conductor.random_on()
         elif what == SKIP:
             self.conductor.skip()
+        elif what == VOTE:
+            self.conductor.crowd_vote()
+            if self.conductor.playing:
+                xbmcgui.Dialog().notification("ClearKaraoke", "Phones can vote for the next song now")
+        elif what == WALL:
+            p, c = self.party, self.conductor
+            window = Wall("ClearKaraokeWall.xml", self.path, "Default", "1080i", photos=p.wall, qr=self.picture,
+                          code=self.server.code, wanted=lambda: not c.stopping.is_set() and not p.ballot and (
+                              c.playing or p.held or not p.queue))
+            window.doModal()
+            window.closed.set()
         elif what == HOST:
             self._host()
         elif what == FINISH:
@@ -338,6 +401,8 @@ class Home(xbmcgui.WindowXML):
             rows = []
             for e in list(p.pending):
                 rows.append(("Approve: %s - %s" % (e["singer"], e["title"]), lambda e=e: self._decide(e)))
+            for c in p.to_check():
+                rows.append(("Check: %s, %s" % (c["name"], c["text"] or "selfie"), lambda c=c: self._check(c)))
             on = {True: "On", False: "Off"}
             rows += [
                 ("Host PIN for phones: hidden", self._pin),
@@ -346,6 +411,7 @@ class Home(xbmcgui.WindowXML):
                 ("Stop new requests: %s" % on[o["locked"]], lambda: p.set_option("locked", not o["locked"])),
                 ("Songs waiting per phone: %s" % (o["limit"] or "No limit"), self._limit),
                 ("Players: %d" % len(p.players), self._players),
+                ("Selfies: %d" % len(p.photos), self._selfies),
                 ("Party games", self._games),
                 ("Random songs when nobody's singing: %s" % on[o["random"]],
                  lambda: p.set_option("random", not o["random"])),
@@ -370,6 +436,11 @@ class Home(xbmcgui.WindowXML):
                     ("Wheel of doom: %s" % WHEEL[o["wheel"]], lambda: p.set_option("wheel", (o["wheel"] + 1) % 3)),
                     ("Crowd meter: %s" % on[o["meter"]], turn("meter")),
                     ("Golden buzzer: %s" % on[o["buzzer"]], turn("buzzer")),
+                    ("Golden buzzers each: %s" % (o["buzzers"] or "No limit"), self._buzzers),
+                    ("Sound effects: %s" % on[o["effects"]], turn("effects")),
+                    ("Shout-outs: %s" % on[o["shouts"]], turn("shouts")),
+                    ("Selfies: %s" % on[o["selfies"]], turn("selfies")),
+                    ("Check shout-outs and selfies first: %s" % on[o["check"]], turn("check")),
                     ("Star votes: %s" % on[o["votes"]], turn("votes")),
                     ("Reactions: %s" % on[o["reactions"]], turn("reactions"))]
             if o["teams"]:
@@ -378,6 +449,41 @@ class Home(xbmcgui.WindowXML):
             if at < 0:
                 return
             rows[at][1]()
+
+    def _buzzers(self):
+        choices = [1, 2, 3, 5, 10, 0]
+        at = xbmcgui.Dialog().select("Golden buzzers each, a night", [str(c or "No limit") for c in choices],
+                                     preselect=choices.index(self.party.options["buzzers"])
+                                     if self.party.options["buzzers"] in choices else 0)
+        if at >= 0:
+            self.party.set_option("buzzers", choices[at])
+
+    def _check(self, item):
+        photo = next((q for q in self.party.photos if q["id"] == item["id"]), None)
+        if photo:
+            row = xbmcgui.ListItem("Show it", "Choose this to put it on the TV", offscreen=True)
+            row.setArt({"icon": photo["path"]})
+            choice = xbmcgui.Dialog().select("%s's selfie" % item["name"], [row, xbmcgui.ListItem("Say no")], useDetails=True)
+        else:
+            choice = xbmcgui.Dialog().select("%s: %s" % (item["name"], item["text"]), ["Show it", "Say no"])
+        if choice >= 0:
+            self.party.decide(item["id"], choice == 0)
+
+    def _selfies(self):
+        while True:
+            photos = [q for q in reversed(self.party.photos) if q["ok"]]
+            if not photos:
+                raise PartyError("No selfies yet. People take them on their phones.")
+            rows = []
+            for q in photos:
+                row = xbmcgui.ListItem(q["name"], "Choose to take it off the wall", offscreen=True)
+                row.setArt({"icon": q["path"]})
+                rows.append(row)
+            at = xbmcgui.Dialog().select("Selfies", rows, useDetails=True)
+            if at < 0:
+                return
+            if xbmcgui.Dialog().yesno("ClearKaraoke", "Take %s's selfie off the wall?" % photos[at]["name"]):
+                self.party.decide(photos[at]["id"], False)
 
     def _players(self):
         while True:
@@ -479,9 +585,12 @@ class Home(xbmcgui.WindowXML):
             if self.conductor.thread:
                 self.conductor.thread.join(6)  # it notes the last song down
             night = self.party.finish()
+            self.party.sound("fanfare")
+            star = night["star"]
+            faces = [self.party.photo_of(self.party.named(n)) for n in star["names"]] if star else []
             if night["songs"]:
                 ending = Ending("ClearKaraokeEnd.xml", self.path, "Default", "1080i", night=night, qr=self.picture,
-                                code=self.server.code)
+                                code=self.server.code, faces=[f for f in faces if f][:2])
                 ending.doModal()
                 del ending
             self.close()
@@ -502,6 +611,7 @@ def run():
     path = addon.getAddonInfo("path")
     folder = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
     party, youtube = Party(folder), YouTube()
+    mixing = sounds.Mixing(folder)
     options = {"countdown": addon.getSettingInt("countdown"), "overlay": addon.getSettingBool("overlay"),
                "qr_style": addon.getSettingInt("qr_style")}
     ideas = [tuple(s) for one in songs.lists(time.localtime().tm_mon) for s in one["songs"]]
@@ -546,6 +656,7 @@ def run():
                     return
                 desktop.setProperty(RUNNING, str(time.time()))
                 try:
+                    mixing.follow(party.options["effects"])
                     if home.drawn is not None:
                         home.welcome()
                         home.draw()
@@ -564,6 +675,9 @@ def run():
         conductor.stopping.set()
         conductor.end()
         phones.close()
+        mixing.put_back()
+        party.clear_photos()
+        sounds.forget_pictures(party.photo_folder)
         desktop.clearProperty(RUNNING)
         # Everything is closed by now. Ending at the same moment as Kodi starts or ends ClearYouTube's Python can
         # crash Kodi on Python 3.12 (python/cpython issue 116510), so let that settle out of sight first.

@@ -48,7 +48,7 @@ msgid "Name shown under the QR code (set it up in your DNS)"
 msgstr ""
 
 msgctxt "#32007"
-msgid "QR code while the words are on"
+msgid "QR code during songs"
 msgstr ""
 
 msgctxt "#32020"

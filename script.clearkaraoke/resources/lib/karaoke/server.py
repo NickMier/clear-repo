@@ -13,6 +13,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
+from .fun import LARGEST_PHOTO
 from .party import PartyError
 from .youtube import SearchError
 
@@ -94,11 +95,11 @@ class Server:
             me = p.player(device)
 
             def show(e):
-                singing = bool(me) and me["id"] in e.get("singers", ())
+                singing = bool(me) and (me["id"] in e.get("singers", ()) or bool(e.get("all")))
                 return {"own": bool(device) and e["owner"] == device, "challenge": e.get("challenge", ""),
                         "asking": [p.players[i]["name"] for i in e.get("asking", ()) if i in p.players],
                         "id": e["id"], "dare": bool(e.get("dare")), "v": e["v"], "title": e["title"], "singer": e["singer"],
-                        "mine": singing}
+                        "mine": singing, "all": bool(e.get("all"))}
 
             out = {
                 "now": show(p.current) if p.current else dict(show(p.filler), random=True) if p.filler else None,
@@ -108,7 +109,8 @@ class Server:
                 "favourites": [f["v"] for f in p.favourites],
                 "locked": p.options["locked"], "host": host,
                 "reactions": p.options["reactions"] and self.control.playing and not p.over,
-                "me": {k: me[k] for k in ("id", "name", "face", "team", "buzzed")} if me else None,
+                "me": dict({k: me[k] for k in ("id", "name", "face", "team")}, buzzers=p.buzzers_left(me),
+                           buzzed=p.buzzed(me)) if me else None,
                 "players": [dict({k: q[k] for k in ("id", "name", "face", "team")}, phone=bool(q["device"]))
                             for q in p.players.values()],
                 "invites": [{"id": e["id"], "title": e["title"], "by": e["by"]} for e in p.queue + p.pending + ([p.current] if p.current else [])
@@ -116,6 +118,8 @@ class Server:
                 "scores": p.scores(), "teams": p.options["teams"],
                 "meter": p.options["meter"] and self.control.playing and bool(p.current),
                 "buzzer": p.options["buzzer"] and self.control.playing and bool(p.current),
+                "shouts": p.options["shouts"] and self.control.playing, "selfies": p.options["selfies"] and not p.over,
+                "effects": p.options["effects"] and not p.over, "ballot": None,
                 "vote": None, "over": p.over, "sung": len(p.night["songs"]),
             }
             out["pending"] = out["pending"][:50]
@@ -124,8 +128,12 @@ class Server:
                 out["vote"] = {"id": on["id"], "singer": on["singer"], "title": on["title"],
                                "mine": me["id"] in on["singers"] if me else False,
                                "yours": p.votes.get(on["id"], {}).get(device, 0)}
+            b = p.ballot
+            if b and b["winner"] is None:
+                out["ballot"] = {"id": b["id"], "songs": b["songs"], "yours": b["votes"].get(device, -1)}
             if host:
-                out["options"] = dict(p.options)
+                out["options"], out["check"] = dict(p.options), p.to_check()
+                out["photos"] = [{"id": q["id"], "name": q["name"]} for q in p.photos if q["ok"]]
             return out
 
     def song(self, video_id):
@@ -154,6 +162,10 @@ class Server:
             p.shuffle_teams()
         elif action == "wheel":
             p.wheel_next = True
+        elif action == "allow":
+            p.decide(entry, body.get("yes") is True)
+        elif action == "vote":
+            self.control.crowd_vote()
         elif action == "dare":
             self.control.dare()
         elif action in ("skip", "pause", "restart", "carry_on", "louder", "quieter"):
@@ -200,7 +212,10 @@ class _Handler(BaseHTTPRequestHandler):
                 if self.headers.get("X-Party"):
                     self.app.code_tries.failed(who)
                 return self._send(403, {"error": "code"})
-            self._send(200, handle())
+            answer = handle()
+            if isinstance(answer, bytes):
+                return self._send(200, answer, "image/jpeg")
+            self._send(200, answer)
         except (PartyError, SearchError) as exc:
             self._send(400, {"error": str(exc)})
         except (ValueError, KeyError, TypeError):
@@ -231,18 +246,36 @@ class _Handler(BaseHTTPRequestHandler):
             "/api/tonight": app.party.tonight,
             "/api/ours": lambda: {"favourites": app.party.favourites, "sung": app.party.sung[:100]},
         }
+        if url.path == "/api/photo":
+            return self._answer(self._photo(args.get("id", "")))
         if url.path not in routes:
             return self._send(404, {"error": "Not found"})
         return self._answer(routes[url.path])
 
+    def _photo(self, photo_id):
+        def read():
+            try:
+                with open(self.app.party.picture(photo_id, self._device(), self._host()), "rb") as f:
+                    return f.read()
+            except OSError:
+                raise PartyError("That picture has gone.")
+        return read
+
     def do_POST(self):  # noqa: N802
         length = int(self.headers.get("Content-Length") or 0) if (
             self.headers.get("Content-Length") or "0").isdigit() else 99999
-        if length > 4096:
+        path = urlsplit(self.path).path
+        big = path == "/api/selfie" and same((self.headers.get("X-Party") or "").upper(), self.app.code)
+        if length > (LARGEST_PHOTO if big else 4096):
             self.close_connection = True
             return self._send(413, {"error": "Too long"})
         raw = self.rfile.read(length)
-        return self._answer(lambda: self._post(urlsplit(self.path).path, raw))
+        return self._answer(lambda: self._selfie(raw) if path == "/api/selfie" else self._post(path, raw))
+
+    def _selfie(self, raw):
+        if not self.app.party.player(self._device()):
+            raise PartyError("Join the party first.")
+        return {"shown": self.app.party.add_photo(self._device(), raw, self._host())}
 
     def _post(self, path, raw):
         app, body = self.app, json.loads(raw or b"{}")
@@ -254,7 +287,8 @@ class _Handler(BaseHTTPRequestHandler):
                 raise ValueError
             app.party.join(device, body.get("name"), str(body.get("face")), str(body.get("team")))
             return app.state(device, self._host())
-        if path in ("/api/add", "/api/react", "/api/vote", "/api/answer", "/api/noise", "/api/buzz"):
+        if path in ("/api/add", "/api/react", "/api/vote", "/api/answer", "/api/noise", "/api/buzz", "/api/shout",
+                    "/api/sound", "/api/choose"):
             if not app.party.player(device):
                 raise PartyError("Join the party first.")
         if path == "/api/add":
@@ -277,6 +311,16 @@ class _Handler(BaseHTTPRequestHandler):
             return {}
         if path == "/api/noise":
             return {"level": app.party.noise(device, body.get("taps") or 0) if app.control.playing else 0}
+        if path == "/api/shout":
+            if not app.control.playing:
+                raise PartyError("Shout-outs show while a song is on. Wait for the next one.")
+            return {"shown": app.party.shout(device, body.get("text"), self._host())}
+        if path == "/api/sound":
+            app.party.play_effect(device, str(body.get("name")), self._host())
+            return {}
+        if path == "/api/choose":
+            app.party.choose(str(body.get("id")), device, body.get("place"))
+            return {}
         if path == "/api/buzz":
             app.party.buzz(device)
             return {}
