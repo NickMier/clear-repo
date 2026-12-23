@@ -323,4 +323,27 @@ Initial release.
    </news>
   </extension>
 </addon>
+
+<addon id="script.clearkaraoke" name="ClearKaraoke" version="1.0.0" provider-name="Nick">
+    <requires>
+        <import addon="xbmc.python" version="3.0.1"/>
+        <import addon="plugin.video.clearyoutube" version="1.0.1"/>
+        <import addon="script.module.pyqrcode" version="1.2.1"/>
+    </requires>
+    <extension point="xbmc.python.script" library="default.py">
+        <provides>video executable</provides>
+    </extension>
+    <extension point="xbmc.addon.metadata">
+        <summary lang="en_GB">Karaoke night on the TV, with songs added from phones</summary>
+        <description lang="en_GB">Find karaoke versions of songs on YouTube, line up the singers and sing along on the TV. Guests scan the QR code in the corner to add songs from their phones. The host can skip, reorder and approve songs with a PIN. Plays through ClearYouTube.</description>
+        <platform>all</platform>
+        <license>GPL-3.0-only</license>
+        <source>https://github.com/NickMier/clear-repo</source>
+        <news>ClearKaraoke 1.0.0: first version.</news>
+        <assets>
+            <icon>resources/clearkaraoke-icon.png</icon>
+            <fanart>resources/clearkaraoke-fanart.jpg</fanart>
+        </assets>
+    </extension>
+</addon>
 </addons>

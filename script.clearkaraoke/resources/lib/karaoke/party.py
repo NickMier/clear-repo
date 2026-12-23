@@ -1,0 +1,226 @@
+# -*- coding: utf-8 -*-
+"""The party: who sings what and when. No Kodi in here, so it can be tested on its own."""
+import json
+import os
+import re
+import secrets
+import threading
+import time
+
+OPTIONS = {
+    "locked": False,  # no new songs from phones
+    "approve": False,  # the host says yes to each phone request first
+    "turns": True,  # share the singing out instead of first come, first served
+    "limit": 3,  # songs waiting per phone (0 = no limit)
+}
+MAX_QUEUE = 200
+KEEP_SUNG = 300
+
+
+class PartyError(Exception):
+    """Something the person asking should be told."""
+
+
+def tidy(text, longest=80):
+    """Text safe to show in Kodi (square brackets are formatting codes there) and on one line."""
+    text = re.sub(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]", " ", str(text or ""))
+    return " ".join(text.replace("[", "(").replace("]", ")").split())[:longest].strip()
+
+
+class Party:
+    def __init__(self, folder):
+        self.lock = threading.RLock()
+        self.folder = folder
+        saved = self._read("party.json", {})
+        self.options = {k: type(v)(saved.get("options", {}).get(k, v)) for k, v in OPTIONS.items()}
+        self.pin = str(saved.get("pin") or "")
+        if not re.fullmatch(r"\d{4,8}", self.pin):
+            self.pin = "%04d" % secrets.randbelow(10000)
+            self._save_options()
+        self.sung = self._read("sung.json", [])
+        self.favourites = self._read("favourites.json", [])
+        self.queue = []
+        self.pending = []
+        self.current = None
+        self.held = False  # nothing starts by itself until someone carries on
+        self.version = 0
+
+    # -- files ------------------------------------------------------------
+    def _read(self, name, default):
+        try:
+            with open(os.path.join(self.folder, name), encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, type(default)) else default
+        except (OSError, ValueError):
+            return default
+
+    def _write(self, name, data):
+        path = os.path.join(self.folder, name)
+        os.makedirs(self.folder, exist_ok=True)
+        with open(path + ".part", "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(path + ".part", path)
+
+    def _save_options(self):
+        self._write("party.json", {"options": self.options, "pin": self.pin})
+
+    def _changed(self):
+        self.version += 1
+
+    # -- queue ------------------------------------------------------------
+    @staticmethod
+    def _who(entry):
+        return entry["singer"].casefold()
+
+    def _insert(self, entry):
+        """At the end, or with turns on: after everyone who has had as many goes, before anyone's extra go."""
+        if not self.options["turns"]:
+            self.queue.append(entry)
+            return
+        seen = {self._who(self.current): 1} if self.current else {}
+        rounds = []
+        for waiting in self.queue:
+            who = self._who(waiting)
+            rounds.append(seen.get(who, 0))
+            seen[who] = seen.get(who, 0) + 1
+        mine = seen.get(self._who(entry), 0)
+        own_last = max((i for i, w in enumerate(self.queue) if self._who(w) == self._who(entry)), default=-1)
+        for i in range(own_last + 1, len(self.queue)):
+            if rounds[i] > mine:
+                self.queue.insert(i, entry)
+                return
+        self.queue.append(entry)
+
+    def add(self, song, singer, owner, host=False):
+        """Returns 'queued' or 'pending'."""
+        singer = tidy(singer, 30)
+        if not singer:
+            raise PartyError("Type who's singing first.")
+        with self.lock:
+            waiting = self.queue + self.pending
+            if not host:
+                if self.options["locked"]:
+                    raise PartyError("The host isn't taking any more songs just now.")
+                limit = self.options["limit"]
+                if limit and sum(1 for e in waiting if e["owner"] == owner) >= limit:
+                    raise PartyError(f"You already have {limit} song{'s' if limit != 1 else ''} waiting. Sing one first!")
+            if len(waiting) >= MAX_QUEUE:
+                raise PartyError("The queue is full.")
+            if any(e["v"] == song["v"] and self._who(e) == singer.casefold() for e in waiting):
+                raise PartyError(f"{singer} already has that song in the queue.")
+            entry = {"id": secrets.token_hex(4), "v": song["v"], "title": song["title"],
+                     "channel": song.get("channel", ""), "singer": singer, "owner": owner}
+            self._changed()
+            if self.options["approve"] and not host:
+                self.pending.append(entry)
+                return "pending"
+            self._insert(entry)
+            return "queued"
+
+    def _find(self, where, entry_id):
+        for i, entry in enumerate(where):
+            if entry["id"] == entry_id:
+                return i
+        raise PartyError("That song has already gone from the queue.")
+
+    def remove(self, entry_id, owner=None, host=False):
+        with self.lock:
+            for where in (self.queue, self.pending):
+                for i, entry in enumerate(where):
+                    if entry["id"] == entry_id:
+                        if not host and entry["owner"] != owner:
+                            raise PartyError("Only the host can remove someone else's song.")
+                        del where[i]
+                        self._changed()
+                        return
+            raise PartyError("That song has already gone from the queue.")
+
+    def move(self, entry_id, where):
+        with self.lock:
+            i = self._find(self.queue, entry_id)
+            to = {"up": i - 1, "down": i + 1, "top": 0}[where]
+            self.queue.insert(max(0, to), self.queue.pop(i))
+            self._changed()
+
+    def approve(self, entry_id):
+        with self.lock:
+            entry = self.pending.pop(self._find(self.pending, entry_id))
+            self._insert(entry)
+            self._changed()
+
+    def clear(self):
+        with self.lock:
+            self.queue, self.pending = [], []
+            self._changed()
+
+    def set_option(self, name, value):
+        if name not in OPTIONS:
+            raise PartyError("No such option.")
+        with self.lock:
+            self.options[name] = max(0, min(20, int(value))) if name == "limit" else bool(value)
+            self._save_options()
+            self._changed()
+
+    def set_pin(self, pin):
+        if not re.fullmatch(r"\d{4,8}", pin or ""):
+            raise PartyError("The PIN needs 4 to 8 numbers.")
+        with self.lock:
+            self.pin = pin
+            self._save_options()
+
+    def hold(self, on):
+        with self.lock:
+            self.held = bool(on)
+            self._changed()
+
+    # -- singing ----------------------------------------------------------
+    def take_next(self):
+        with self.lock:
+            self.current = self.queue.pop(0) if self.queue else None
+            self._changed()
+            return self.current
+
+    def put_back(self):
+        """The song being announced goes back to the front."""
+        with self.lock:
+            if self.current:
+                self.queue.insert(0, self.current)
+                self.current = None
+                self._changed()
+
+    def finished(self, sung):
+        with self.lock:
+            if self.current and sung:
+                e = self.current
+                self.sung = [{"v": e["v"], "title": e["title"], "channel": e["channel"], "singer": e["singer"],
+                              "at": int(time.time())}] + [
+                    s for s in self.sung if not (s["v"] == e["v"] and s["singer"].casefold() == self._who(e))]
+                del self.sung[KEEP_SUNG:]
+                self._write("sung.json", self.sung)
+            self.current = None
+            self._changed()
+
+    # -- songs people know -------------------------------------------------
+    def favourite(self, song, on):
+        with self.lock:
+            self.favourites = [f for f in self.favourites if f["v"] != song["v"]]
+            if on:
+                self.favourites.insert(0, {k: song.get(k, "") for k in ("v", "title", "channel")})
+            self._write("favourites.json", self.favourites)
+            self._changed()
+
+    def known_song(self, video_id):
+        with self.lock:
+            for song in self.favourites + self.sung:
+                if song["v"] == video_id:
+                    return {k: song.get(k, "") for k in ("v", "title", "channel")}
+        return None
+
+    def singers(self):
+        """Names already used: tonight's first, then from earlier parties."""
+        with self.lock:
+            names = [e["singer"] for e in ([self.current] if self.current else []) + self.queue]
+            out = {}
+            for name in names + [s["singer"] for s in self.sung]:
+                out.setdefault(name.casefold(), name)
+            return list(out.values())[:30]

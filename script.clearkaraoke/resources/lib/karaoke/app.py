@@ -1,0 +1,322 @@
+# -*- coding: utf-8 -*-
+"""The karaoke screen on the TV."""
+import os
+import threading
+import time
+
+import xbmc
+import xbmcaddon
+import xbmcgui
+import xbmcvfs
+
+from . import clear_search, qr, server, songs
+from .conductor import BACK, Conductor, log
+from .party import Party, PartyError
+from .youtube import SearchError, YouTube
+
+ADDON_ID = "script.clearkaraoke"
+RUNNING = "clearkaraoke.running"
+MENU, QUEUE = 100, 200
+FIND, BROWSE, FAVOURITES, SUNG, SONG, CARRY_ON, SKIP, HOST, FINISH = range(9)
+CONTEXT = 117
+NEW_SINGER = "Someone else..."
+
+
+class Home(xbmcgui.WindowXML):
+    def __new__(cls, *args, **kwargs):
+        return super().__new__(cls, *args)
+
+    def __init__(self, *args, party=None, youtube=None, conductor=None, host=None, picture=""):
+        super().__init__(*args)
+        self.party, self.youtube, self.conductor, self.server, self.picture = party, youtube, conductor, host, picture
+        self.busy = False
+        self.drawn = None
+        self.menu = []
+        self.rows = []
+        self.last_singer = ""
+
+    # -- drawing ----------------------------------------------------------
+    def onInit(self):
+        self.getControl(300).setImage(self.picture)
+        self.getControl(301).setLabel("Scan to add a song")
+        self.getControl(302).setLabel("%s:%d" % (server.local_ip(), self.server.port))
+        self.getControl(303).setLabel("Party code  [B]%s[/B]" % self.server.code)
+        self.drawn = None
+        self.draw()
+        self.setFocusId(MENU)
+
+    def draw(self):
+        p = self.party
+        with p.lock:
+            now, queue, pending, held = p.current, list(p.queue), list(p.pending), p.held
+            key = (p.version, self.conductor.playing)
+            if key == self.drawn:
+                return
+            self.drawn = key
+        menu = [(FIND, "Find a song"), (BROWSE, "Browse songs"), (FAVOURITES, "Favourites"), (SUNG, "Sung before")]
+        if self.conductor.playing:
+            menu.append((SONG, "Back to the song"))
+        if held and queue:
+            menu.append((CARRY_ON, "Carry on singing"))
+        if now:
+            menu.append((SKIP, "Skip this song"))
+        menu += [(HOST, "Host controls" + (" (%d to approve)" % len(pending) if pending else "")),
+                 (FINISH, "Finish karaoke")]
+        if menu != self.menu:
+            control = self.getControl(MENU)
+            at = self.menu[control.getSelectedPosition()][0] if self.menu else FIND
+            self.menu = menu
+            control.reset()
+            control.addItems([xbmcgui.ListItem(label, offscreen=True) for _what, label in menu])
+            control.selectItem(next((i for i, m in enumerate(menu) if m[0] == at), 0))
+        control = self.getControl(QUEUE)
+        chosen = control.getSelectedPosition()
+        chosen_id = self.rows[chosen]["id"] if 0 <= chosen < len(self.rows) else None
+        if self.getFocusId() == QUEUE and not queue:
+            self.setFocusId(MENU)
+        self.rows = queue
+        control.reset()
+        control.addItems([xbmcgui.ListItem(e["title"], e["singer"], offscreen=True) for e in queue])
+        if chosen_id:
+            control.selectItem(next((i for i, e in enumerate(queue) if e["id"] == chosen_id), 0))
+        self.getControl(201).setLabel("Singing now: %s - %s" % (now["singer"], now["title"]) if now else
+                                      "Paused. Choose Carry on singing when you're ready." if held and queue else
+                                      "Up next" if queue else "No songs yet. Scan the code or find a song.")
+
+    # -- choosing ---------------------------------------------------------
+    def onClick(self, control_id):
+        if self.busy:
+            return
+        self.busy = True
+        try:
+            if control_id == MENU:
+                self._menu(self.menu[self.getControl(MENU).getSelectedPosition()][0])
+            elif control_id == QUEUE:
+                self._entry()
+        except (PartyError, SearchError) as exc:
+            xbmcgui.Dialog().ok("ClearKaraoke", str(exc))
+        finally:
+            self.busy = False
+        if not self.conductor.stopping.is_set():
+            self.draw()
+
+    def onAction(self, action):
+        if action.getId() in BACK and not self.busy:
+            self._finish()
+        elif action.getId() == CONTEXT and self.getFocusId() == QUEUE:
+            self.onClick(QUEUE)
+
+    def _menu(self, what):
+        if what == FIND:
+            text = clear_search.ask("Find a song or artist", suggest=self.youtube.suggest, addon_id=ADDON_ID)
+            if text:
+                self._versions(text)
+        elif what == BROWSE:
+            self._browse()
+        elif what == FAVOURITES:
+            self._known("Favourites", self.party.favourites, "Nothing here yet. Tap the star beside a song on a phone.")
+        elif what == SUNG:
+            self._known("Sung before", self.party.sung, "Songs you've sung will be listed here.")
+        elif what == SONG:
+            xbmc.executebuiltin("ActivateWindow(fullscreenvideo)")
+        elif what == CARRY_ON:
+            self.conductor.carry_on()
+        elif what == SKIP:
+            self.conductor.skip()
+        elif what == HOST:
+            self._host()
+        elif what == FINISH:
+            self._finish()
+
+    @staticmethod
+    def _pick(heading, songs_, detail):
+        rows = []
+        for s in songs_:
+            row = xbmcgui.ListItem(s["title"], detail(s), offscreen=True)
+            row.setArt({"icon": "https://i.ytimg.com/vi/%s/mqdefault.jpg" % s["v"]})
+            rows.append(row)
+        at = xbmcgui.Dialog().select(heading, rows, useDetails=True)
+        return songs_[at] if at >= 0 else None
+
+    def _versions(self, text):
+        xbmc.executebuiltin("ActivateWindow(busydialognocancel)")
+        try:
+            found = self.youtube.search(text)
+        finally:
+            xbmc.executebuiltin("Dialog.Close(busydialognocancel,true)")
+        if not found:
+            raise SearchError("No karaoke versions found for %s." % text)
+        song = self._pick(text, found, lambda s: s["channel"])
+        if song:
+            self._add(song)
+
+    def _browse(self):
+        lists = songs.lists(time.localtime().tm_mon)
+        while True:
+            at = xbmcgui.Dialog().select("Browse songs", [l["name"] for l in lists])
+            if at < 0:
+                return
+            names = lists[at]["songs"]
+            which = xbmcgui.Dialog().select(lists[at]["name"], ["%s - %s" % (s, a) for s, a in names])
+            if which >= 0:
+                return self._versions("%s %s" % tuple(names[which]))
+
+    def _known(self, heading, listed, nothing):
+        if not listed:
+            raise PartyError(nothing)
+        song = self._pick(heading, list(listed), lambda s: s.get("singer") or s.get("channel", ""))
+        if song:
+            self._add(song)
+
+    def _singer(self):
+        names = self.party.singers()
+        if names:
+            if self.last_singer in names:
+                names.insert(0, names.pop(names.index(self.last_singer)))
+            at = xbmcgui.Dialog().select("Who's singing?", names + [NEW_SINGER])
+            if at < 0:
+                return None
+            if at < len(names):
+                return names[at]
+        return clear_search.ask("Who's singing?", history=names, addon_id=ADDON_ID)
+
+    def _add(self, song):
+        singer = self._singer()
+        if not singer:
+            return
+        if singer.islower():
+            singer = singer.title()
+        self.party.add(song, singer, "tv", host=True)
+        self.last_singer = singer
+        xbmcgui.Dialog().notification("ClearKaraoke", "%s: %s" % (singer, song["title"]), time=3000, sound=False)
+
+    def _entry(self):
+        at = self.getControl(QUEUE).getSelectedPosition()
+        if not 0 <= at < len(self.rows):
+            return
+        entry = self.rows[at]
+        choice = xbmcgui.Dialog().contextmenu(["Sing this next", "Move up", "Move down", "Remove"])
+        if choice in (0, 1, 2):
+            self.party.move(entry["id"], ("top", "up", "down")[choice])
+        elif choice == 3:
+            self.party.remove(entry["id"], host=True)
+
+    # -- host -------------------------------------------------------------
+    def _host(self):
+        at = 0
+        while True:
+            p, o = self.party, self.party.options
+            rows = []
+            for e in list(p.pending):
+                rows.append(("Approve: %s - %s" % (e["singer"], e["title"]), lambda e=e: self._decide(e)))
+            on = {True: "On", False: "Off"}
+            rows += [
+                ("Host PIN for phones: %s" % p.pin, self._pin),
+                ("Take turns fairly: %s" % on[o["turns"]], lambda: p.set_option("turns", not o["turns"])),
+                ("Approve requests first: %s" % on[o["approve"]], lambda: p.set_option("approve", not o["approve"])),
+                ("Stop new requests: %s" % on[o["locked"]], lambda: p.set_option("locked", not o["locked"])),
+                ("Songs waiting per phone: %s" % (o["limit"] or "No limit"), self._limit),
+                ("Clear the queue", self._clear),
+                ("Settings", lambda: xbmcaddon.Addon(ADDON_ID).openSettings()),
+            ]
+            at = xbmcgui.Dialog().select("Host controls", [r[0] for r in rows], preselect=min(at, len(rows) - 1))
+            if at < 0:
+                return
+            rows[at][1]()
+
+    def _decide(self, entry):
+        choice = xbmcgui.Dialog().select("%s - %s" % (entry["singer"], entry["title"]), ["Approve", "Say no"])
+        if choice == 0:
+            self.party.approve(entry["id"])
+        elif choice == 1:
+            self.party.remove(entry["id"], host=True)
+
+    def _pin(self):
+        pin = xbmcgui.Dialog().input("New host PIN (4 to 8 numbers)", type=xbmcgui.INPUT_NUMERIC)
+        if pin:
+            self.party.set_pin(pin)
+            self.server.hosts.clear()  # phones need the new PIN
+
+    def _limit(self):
+        choices = [1, 2, 3, 5, 10, 0]
+        at = xbmcgui.Dialog().select("Songs waiting per phone", [str(c or "No limit") for c in choices])
+        if at >= 0:
+            self.party.set_option("limit", choices[at])
+
+    def _clear(self):
+        if self.party.queue and xbmcgui.Dialog().yesno("ClearKaraoke", "Remove every song from the queue?"):
+            self.party.clear()
+
+    def _finish(self):
+        was, self.busy = self.busy, True
+        waiting = len(self.party.queue)
+        text = "Finish karaoke?" + (" %d song%s still waiting." % (waiting, " is" if waiting == 1 else "s are")
+                                    if waiting else "")
+        if xbmcgui.Dialog().yesno("ClearKaraoke", text, nolabel="Keep singing", yeslabel="Finish"):
+            self.conductor.stopping.set()
+            self.close()
+        else:
+            self.busy = was
+
+
+def run():
+    addon = xbmcaddon.Addon(ADDON_ID)
+    desktop = xbmcgui.Window(10000)
+    if time.time() - float(desktop.getProperty(RUNNING) or 0) < 5:  # open already, perhaps behind the song
+        xbmcgui.Dialog().notification("ClearKaraoke", "Karaoke is already open. Press Back to return to it.")
+        return
+    if not xbmc.getCondVisibility("System.HasAddon(plugin.video.clearyoutube)"):
+        xbmcgui.Dialog().ok("ClearKaraoke", "ClearKaraoke plays its songs through ClearYouTube.[CR]"
+                                            "Install ClearYouTube from ClearRepo first.")
+        return
+    path = addon.getAddonInfo("path")
+    folder = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
+    party, youtube = Party(folder), YouTube()
+    options = {"countdown": addon.getSettingInt("countdown"), "overlay": addon.getSettingBool("overlay")}
+    conductor = Conductor(party, youtube, path, options)
+    with open(os.path.join(path, "resources", "web", "index.html"), "rb") as f:
+        page = f.read()
+    try:
+        phones = server.Server(party, youtube, conductor, songs.lists(time.localtime().tm_mon), page,
+                               addon.getSettingInt("port"))
+    except OSError as exc:
+        log("phone page not started: %r" % exc, xbmc.LOGERROR)
+        xbmcgui.Dialog().ok("ClearKaraoke", "The page for phones couldn't start. Try another port in the settings.")
+        return
+    monitor = xbmc.Monitor()
+    try:
+        address = "http://%s:%d/#%s" % (server.local_ip(), phones.port, phones.code)
+        picture = qr.image(address, folder)
+        home = Home("ClearKaraoke.xml", path, "Default", "1080i", party=party, youtube=youtube, conductor=conductor,
+                    host=phones, picture=picture)
+        conductor.user_busy = lambda: home.busy
+        desktop.setProperty(RUNNING, str(time.time()))
+        conductor.begin(picture, os.path.join(path, "resources", "skins", "Default", "media", "clear_white.png"))
+        log("open for phones on port %d" % phones.port)
+
+        def keep_fresh():
+            while not conductor.stopping.wait(1):
+                if monitor.abortRequested():
+                    conductor.stopping.set()
+                    home.close()
+                    return
+                desktop.setProperty(RUNNING, str(time.time()))
+                try:
+                    if home.drawn is not None:
+                        home.draw()
+                except RuntimeError:
+                    pass  # the window is changing
+
+        fresh = threading.Thread(target=keep_fresh, daemon=True)
+        fresh.start()
+        home.doModal()
+        conductor.stopping.set()
+        fresh.join(3)
+    finally:
+        conductor.stopping.set()
+        conductor.end()
+        phones.close()
+        desktop.clearProperty(RUNNING)
+        # Everything is closed by now. Ending at the same moment as Kodi starts or ends ClearYouTube's Python can
+        # crash Kodi on Python 3.12 (python/cpython issue 116510), so let that settle out of sight first.
+        monitor.waitForAbort(12)

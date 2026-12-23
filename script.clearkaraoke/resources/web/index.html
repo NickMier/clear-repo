@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1026">
+<title>ClearKaraoke</title>
+<style>
+:root{--bg:#0b1026;--card:#1c2447;--line:#2c3666;--text:#fff;--soft:#a9b4cf;--gold:#ffc83d;--ink:#0b1026;--red:#ff8a80}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:0 16px calc(96px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{border:0;border-radius:12px;background:var(--card);padding:12px 16px;min-height:48px;cursor:pointer}
+button.main{background:var(--gold);color:var(--ink);font-weight:700}
+button.small{padding:8px 12px;min-height:44px}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+input{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-height:48px;font-size:16px}
+input::placeholder{color:var(--soft)}
+header{padding:18px 0 12px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+header h1{font-size:20px;font-weight:300}header h1 b{font-weight:800}
+h2{font-size:16px;margin:22px 0 10px;color:var(--soft);font-weight:600}
+.now{background:var(--card);border-radius:16px;padding:14px 16px;border-left:5px solid var(--gold)}
+.now small,.row small{color:var(--soft);display:block}
+.row{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.row>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.row img{width:88px;height:50px;object-fit:cover;border-radius:8px;background:var(--card);flex:none}
+.row .n{width:26px;color:var(--soft);text-align:center;flex:none}
+.row.mine .who{color:var(--gold)}
+.star{background:none;font-size:24px;padding:0;width:44px;min-width:44px;color:var(--soft)}.star.on{color:var(--gold)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chips button{min-height:44px;padding:8px 14px;border-radius:22px}
+.ctl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tools button{min-width:44px;padding:8px 12px;min-height:44px}
+label.sw{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+label.sw input{width:24px;height:24px;min-height:0;accent-color:var(--gold);flex:none}
+.empty{color:var(--soft);padding:18px 0}
+nav{position:fixed;left:0;right:0;bottom:0;background:#0e1531;border-top:1px solid var(--line);display:flex;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;color:var(--soft);padding:10px 4px;font-size:15px}
+nav button[aria-selected=true]{color:var(--gold);font-weight:700}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));background:#fff;color:var(--ink);border-radius:12px;padding:12px 16px;text-align:center;font-weight:600;max-width:608px;margin:0 auto}
+.bad{color:var(--red)}
+dialog{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:20px;width:min(92vw,420px);margin:auto}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
+</style>
+</head>
+<body>
+<header><h1>clear<b>karaoke</b></h1><button class="small" id="me">Your name</button></header>
+<main>
+<section id="gate" hidden>
+  <h2>Join the party</h2>
+  <p>Scan the QR code on the TV, or type the party code shown under it.</p>
+  <form id="gateForm" style="margin-top:14px;display:grid;gap:10px"><input id="code" aria-label="Party code" placeholder="Party code" maxlength="5" autocapitalize="characters" autocomplete="off"><button class="main">Join</button></form>
+  <p id="gateMsg" class="bad" role="alert"></p>
+</section>
+<div id="app" hidden>
+<section id="tab-sing">
+  <form id="find"><input id="q" type="search" placeholder="Song or artist" aria-label="Song or artist" autocomplete="off" enterkeyhint="search"></form>
+  <div class="chips" id="hints"></div>
+  <div id="found" aria-live="polite"></div>
+  <div id="ideas"></div>
+</section>
+<section id="tab-queue" hidden>
+  <div id="now"></div>
+  <div id="pendingBox"></div>
+  <h2 id="qh">Up next</h2><div id="queue"></div>
+</section>
+<section id="tab-host" hidden>
+  <form id="pinForm" style="display:grid;gap:10px"><h2>Host controls</h2><p>The PIN is on the TV under Host controls.</p>
+  <input id="pin" inputmode="numeric" type="password" autocomplete="off" maxlength="8" placeholder="Host PIN" aria-label="Host PIN"><button class="main">Unlock</button></form>
+  <div id="hostBox" hidden>
+    <h2>Playing now</h2><div class="ctl" id="ctl"></div>
+    <h2>Requests</h2>
+    <label class="sw">Take turns fairly<input type="checkbox" data-opt="turns"></label>
+    <label class="sw">Approve requests first<input type="checkbox" data-opt="approve"></label>
+    <label class="sw">Stop new requests<input type="checkbox" data-opt="locked"></label>
+    <h2>Songs waiting per phone</h2><div class="chips" id="limit"></div>
+    <h2>Queue</h2><button id="clear" style="width:100%">Clear the queue</button>
+  </div>
+</section>
+</div>
+</main>
+<nav id="nav" hidden role="tablist"><button role="tab" data-tab="sing">Songs</button><button role="tab" data-tab="queue">Queue</button><button role="tab" data-tab="host">Host</button></nav>
+<div id="toast" role="status" hidden></div>
+<dialog id="ask"><form method="dialog" id="askForm"><h2 id="askTitle" style="margin-top:0;color:#fff"></h2><p id="askText" style="margin-bottom:12px"></p><input id="askName" maxlength="30" placeholder="Name, or names for a duet" aria-label="Who's singing"><div class="btns"><button value="no" formnovalidate>Cancel</button><button class="main" value="yes" id="askYes">Add</button></div></form></dialog>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), mem={};
+const store={get(k){try{return localStorage.getItem(k)||mem[k]||""}catch(e){return mem[k]||""}},set(k,v){mem[k]=v;try{localStorage.setItem(k,v)}catch(e){}}};
+let device=store.get("device");
+if(!/^[\w-]{16,64}$/.test(device)){device=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");store.set("device",device)}
+let code=(location.hash.slice(1)||store.get("code")).toUpperCase(), token=store.get("token"), name=store.get("name");
+let state=null, tab="sing", drawn="", lists=null, ours=null, searchNo=0, timer=0;
+
+function el(tag,props,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props||{})){if(k==="class")e.className=v;else if(k in e)e[k]=v;else e.setAttribute(k,v)}e.append(...kids.filter(k=>k!=null));return e}
+function toast(text){$("toast").textContent=text;$("toast").hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>$("toast").hidden=true,3200)}
+async function api(path,body){
+  let r;
+  try{r=await fetch("/api/"+path,{method:body?"POST":"GET",headers:{"X-Party":code,"X-Device":device,"X-Host":token,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined})}
+  catch(e){throw Error("Can't reach the TV. Check you're on the same Wi-Fi and karaoke is open.")}
+  const d=await r.json().catch(()=>({}));
+  if(r.status===403){gate(code?"That code didn't work. Scan the code on the TV again.":"");throw Error("Scan the code on the TV")}
+  if(!r.ok)throw Error(d.error||"That didn't work. Try again.");
+  return d}
+async function tryTo(f){try{return await f()}catch(e){toast(e.message)}}
+
+function gate(msg){clearTimeout(timer);state=null;code="";$("gate").hidden=false;$("app").hidden=$("nav").hidden=true;$("gateMsg").textContent=msg||""}
+$("gateForm").onsubmit=e=>{e.preventDefault();code=$("code").value.trim().toUpperCase();if(code)begin()};
+window.onhashchange=()=>{if(location.hash.length>1){code=location.hash.slice(1).toUpperCase();begin()}};
+
+async function begin(){
+  if(!code)return gate();
+  try{await refresh()}catch(e){if(!$("gate").hidden)return;gate(e.message);return}
+  store.set("code",code);$("gate").hidden=true;$("app").hidden=$("nav").hidden=false;show(tab);
+  tryTo(async()=>{lists=(await api("browse")).lists;ours=await api("ours");ideas()});
+  poll()}
+function poll(){clearTimeout(timer);timer=setTimeout(async()=>{if(!document.hidden&&code){try{await refresh()}catch(e){if(!code)return;$("me").title=e.message}}poll()},2500)}
+document.onvisibilitychange=()=>{if(!document.hidden&&code&&state)refresh().catch(()=>{})};
+async function refresh(){take(await api("state"))}
+function take(s){state=s;if(token&&!s.host){token="";store.set("token","")}const key=JSON.stringify(s);if(key!==drawn){drawn=key;draw()}}
+
+function show(t){tab=t;for(const x of["sing","queue","host"])$("tab-"+x).hidden=x!==t;for(const b of $("nav").children)b.setAttribute("aria-selected",b.dataset.tab===t);scrollTo(0,0)}
+for(const b of $("nav").children)b.onclick=()=>show(b.dataset.tab);
+
+function askName(title,text,yes){return new Promise(done=>{$("askTitle").textContent=title;$("askText").textContent=text;$("askName").value=name;$("askYes").textContent=yes;const d=$("ask");d.returnValue="no";d.onclose=()=>done(d.returnValue==="yes"?$("askName").value.trim():"");d.showModal()})}
+$("askForm").onkeydown=e=>{if(e.key==="Enter"&&e.target===$("askName")){e.preventDefault();$("ask").close("yes")}};
+function setName(n){if(n){name=n;store.set("name",n)}$("me").textContent=name||"Your name"}
+$("me").onclick=async()=>setName(await askName("Your name","It's shown on the TV when it's your turn.","Save"));
+
+async function add(song){
+  const who=await askName("Who's singing?",song.title,"Add");if(!who)return;
+  if(!name)setName(who);
+  await tryTo(async()=>{const r=await api("add",{v:song.v,singer:who});toast(r.how==="pending"?"Sent to the host to approve":"Added for "+who);await refresh()})}
+async function star(song,b){const on=!state.favourites.includes(song.v);await tryTo(async()=>{await api("favourite",{v:song.v,on});b.classList.toggle("on",on);b.textContent=on?"★":"☆";await refresh();ours=await api("ours")})}
+function songRow(s,small){
+  const on=state.favourites.includes(s.v);
+  const b=el("button",{class:"star"+(on?" on":""),"aria-label":"Favourite "+s.title},on?"★":"☆");b.onclick=()=>star(s,b);
+  const a=el("button",{class:"main small","aria-label":"Add "+s.title},"Add");a.onclick=()=>add(s);
+  return el("div",{class:"row"},el("img",{src:"https://i.ytimg.com/vi/"+encodeURIComponent(s.v)+"/mqdefault.jpg",alt:"",loading:"lazy",referrerPolicy:"no-referrer"}),el("div",{},s.title,el("small",{},small||"")),b,a)}
+
+let typing=0;
+$("q").oninput=()=>{clearTimeout(typing);const t=$("q").value.trim();if(!t){searchNo++;$("hints").replaceChildren();$("found").replaceChildren();ideas();return}
+  typing=setTimeout(async()=>{const n=++searchNo;try{const r=await api("suggest?q="+encodeURIComponent(t));if(n!==searchNo)return;$("hints").replaceChildren(...r.names.slice(0,8).map(x=>{const b=el("button",{type:"button"},x);b.onclick=()=>{$("q").value=x;search(x)};return b}))}catch(e){}},220)};
+$("find").onsubmit=e=>{e.preventDefault();$("q").blur();search($("q").value.trim())};
+async function search(t){if(!t)return;clearTimeout(typing);const n=++searchNo;$("hints").replaceChildren();$("ideas").replaceChildren();$("found").replaceChildren(el("p",{class:"empty"},"Looking for karaoke versions..."));scrollTo(0,0);
+  try{const r=await api("search?q="+encodeURIComponent(t));if(n!==searchNo)return;$("found").replaceChildren(...(r.songs.length?r.songs.map(s=>songRow(s,s.channel)):[el("p",{class:"empty"},"No karaoke versions found. Try the song and artist together.")]))}
+  catch(e){if(n===searchNo)$("found").replaceChildren(el("p",{class:"empty bad"},e.message))}}
+function ideas(open){
+  if(!lists||$("q").value.trim())return;const out=[];
+  const pick=(label,what)=>{const b=el("button",{type:"button"},label);b.onclick=()=>ideas(what);return b};
+  if(!open){out.push(el("h2",{},"Need an idea?"));const c=el("div",{class:"chips"});if(ours&&ours.sung.length)c.append(pick("Sung before","sung"));if(ours&&ours.favourites.length)c.append(pick("Favourites","favourites"));lists.forEach(l=>c.append(pick(l.name,l)));out.push(c)}
+  else{const back=el("button",{class:"small",type:"button"},"‹ All ideas");back.onclick=()=>ideas();out.push(el("div",{style:"margin-top:14px"},back));
+    if(typeof open==="string"){out.push(el("h2",{},open==="sung"?"Sung before":"Favourites"));ours[open].forEach(s=>out.push(songRow(s,s.singer||s.channel)))}
+    else{out.push(el("h2",{},open.name));open.songs.forEach(([s,a])=>{const b=el("button",{class:"small",type:"button","aria-label":"Find "+s},"Find");b.onclick=()=>{$("q").value=s+" "+a;search(s+" "+a)};out.push(el("div",{class:"row"},el("div",{},s,el("small",{},a)),b))})}}
+  $("ideas").replaceChildren(...out)}
+
+const host=b=>tryTo(async()=>take(await api("host/do",b)));
+function tool(label,text,f){const b=el("button",{type:"button","aria-label":label,title:label},text);b.onclick=f;return b}
+function draw(){
+  const s=state;
+  $("now").replaceChildren(s.now?el("div",{class:"now"},el("small",{},s.paused?"Paused":"Singing now"),el("b",{},s.now.singer),el("div",{},s.now.title)):el("div",{class:"now"},el("small",{},s.held&&s.queue.length?"Paused by the host":"Nobody's singing"),s.queue.length?"The next song is on its way":"Add a song to get started"));
+  $("pendingBox").replaceChildren(...(s.pending.length?[el("h2",{},"Waiting for the host"),...s.pending.map(e=>{const t=el("div",{class:"tools"});if(s.host)t.append(tool("Approve","Approve",()=>host({do:"approve",id:e.id})));t.append(tool("Remove",s.host?"Say no":"Remove",()=>drop(e)));return el("div",{class:"row"+(e.mine?" mine":"")},el("div",{},el("span",{class:"who"},e.singer),el("small",{},e.title),t))})]:[]));
+  $("qh").textContent=s.queue.length?"Up next ("+s.queue.length+")":"Up next";
+  $("queue").replaceChildren(...(s.queue.length?s.queue.map((e,i)=>{
+    const wait=i+(s.now?1:0),t=el("div",{class:"tools"});
+    if(s.host)t.append(tool("Sing next","Next",()=>host({do:"top",id:e.id})),tool("Move up","↑",()=>host({do:"up",id:e.id})),tool("Move down","↓",()=>host({do:"down",id:e.id})));
+    if(s.host||e.mine)t.append(tool("Remove","Remove",()=>drop(e)));
+    return el("div",{class:"row"+(e.mine?" mine":"")},el("span",{class:"n"},String(i+1)),el("div",{},el("span",{class:"who"},e.singer),el("small",{},e.title+(wait?" · about "+wait*4+" min":" · next")),t.children.length?t:null))}):[el("p",{class:"empty"},"No songs waiting.")]));
+  $("q").placeholder=s.locked&&!s.host?"The host has stopped requests":"Song or artist";
+  $("pinForm").hidden=s.host;$("hostBox").hidden=!s.host;
+  if(s.host){
+    $("ctl").replaceChildren(...[["Carry on","carry_on",s.held],["Skip","skip",!!s.now],[s.paused?"Play":"Pause","pause",!!s.now],["Restart","restart",!!s.now],["Quieter","quieter",true],["Louder","louder",true]].map(([l,d,on])=>{const b=tool(l,l,()=>host({do:d}));b.disabled=!on;return b}));
+    document.querySelectorAll("[data-opt]").forEach(i=>i.checked=s.options[i.dataset.opt]);
+    $("limit").replaceChildren(...[1,2,3,5,10,0].map(n=>{const b=tool(n?n+" songs":"No limit",n||"No limit",()=>host({do:"option",name:"limit",value:n}));if(s.options.limit===n)b.className="main";b.setAttribute("aria-pressed",s.options.limit===n);return b}))}}
+function drop(e){if(confirm("Remove "+e.title+" ("+e.singer+")?"))tryTo(async()=>{await api("remove",{id:e.id});await refresh()})}
+document.querySelectorAll("[data-opt]").forEach(i=>i.onchange=()=>host({do:"option",name:i.dataset.opt,value:i.checked}));
+$("clear").onclick=()=>{if(confirm("Remove every song from the queue?"))host({do:"clear"})};
+$("pinForm").onsubmit=e=>{e.preventDefault();tryTo(async()=>{token=(await api("host/login",{pin:$("pin").value.trim()})).token;store.set("token",token);$("pin").value="";$("pin").blur();await refresh()})};
+setName();begin();
+</script>
+</body>
+</html>
