@@ -5,7 +5,7 @@
 <control type="image"><left>1602</left><top>36</top><width>282</width><height>322</height><texture colordiffuse="D00B1026">clear_white.png</texture></control>
 <control type="image" id="20"><left>1618</left><top>52</top><width>250</width><height>250</height><texture></texture></control>
 <control type="label" id="21"><left>1606</left><top>304</top><width>274</width><height>44</height><font>font12</font><textcolor>FFFFC83D</textcolor><align>center</align><aligny>center</aligny><label></label></control>
-<control type="label"><left>120</left><top>90</top><width>1400</width><height>90</height><font>font60</font><textcolor>FFFFC83D</textcolor><align>left</align><aligny>center</aligny><label>What should everybody sing?</label></control>
+<control type="label" id="9"><left>120</left><top>90</top><width>1400</width><height>90</height><font>font60</font><textcolor>FFFFC83D</textcolor><align>left</align><aligny>center</aligny><label>What should everybody sing?</label></control>
 <control type="label" id="10"><left>120</left><top>190</top><width>1400</width><height>60</height><font>font13</font><textcolor>FFFFFFFF</textcolor><align>left</align><aligny>center</aligny><label></label></control>
 <control type="label" id="11"><left>120</left><top>300</top><width>1000</width><height>60</height><font>font37</font><textcolor>FFFFFFFF</textcolor><align>left</align><aligny>center</aligny><label></label></control>
 <control type="label" id="31"><left>120</left><top>356</top><width>1000</width><height>44</height><font>font12</font><textcolor>FF8F9BB3</textcolor><align>left</align><aligny>center</aligny><label></label></control>

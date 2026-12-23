@@ -54,7 +54,6 @@ class Fun:
         self.ballot = None
         self._shouted, self._sounded, self._last_sound = {}, {}, 0
         self.photo_folder = os.path.join(self.folder, "selfies")
-        self.clear_photos()  # should the last party have ended with a power cut
 
     # -- shout-outs ----------------------------------------------------------
     def shout(self, device, text, host=False):
@@ -215,7 +214,7 @@ class Fun:
             self.sounds.append(name)
 
     # -- the crowd picks a song --------------------------------------------------
-    def open_ballot(self, songs):
+    def open_ballot(self, songs, final=False):
         """songs: [(title, artist)] to draw a few from."""
         with self.lock:
             if self.ballot:
@@ -224,8 +223,11 @@ class Fun:
             fresh = [s for s in songs if not any(s[0].casefold() in t for t in have)]
             picks = random.sample(fresh, min(BALLOT_SONGS, len(fresh)))
             self.ballot = {"id": secrets.token_hex(4), "songs": picks, "ends": time.time() + BALLOT_TIME, "votes": {},
-                           "winner": None, "done": False, "hidden": False}
-            self.shows.append(("note", "Crowd vote! Pick the next song on your phone"))
+                           "winner": None, "done": False, "hidden": False, "final": final}
+            if final:
+                self.final = "vote"
+            self.shows.append(("note", "Last song of the night! Pick it on your phone" if final else
+                               "Crowd vote! Pick the next song on your phone"))
             self._changed()
             return self.ballot
 
@@ -254,8 +256,9 @@ class Fun:
                 return None
             counts = self.count(b)
             order = sorted(range(len(b["songs"])), key=lambda i: (-counts[i], random.random()))
-            b["winner"] = order[0] if any(counts) else -1
-            if not any(counts):
+            chosen = any(counts) or b["final"]  # the last song comes whether anybody votes or not
+            b["winner"] = order[0] if chosen else -1
+            if not chosen:
                 self.end_ballot("")
                 return None
             self._changed()

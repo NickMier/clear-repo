@@ -92,7 +92,7 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
   <button class="main" id="joinGo">Join the party</button><button type="button" id="joinBack" hidden>Cancel</button></form>
 </section>
 <div id="app" hidden>
-<div id="live"><div id="turn" class="turn" role="alert" hidden></div><div id="invites"></div><div id="wrap" class="vote" hidden></div><div id="scores" class="scores" hidden></div><div id="ballot" class="vote" style="outline:2px solid var(--gold)" hidden></div><div id="challenge" class="vote" hidden></div><div id="react" class="react" hidden></div><div class="loud"><button type="button" id="noise" hidden><i></i><span>MAKE SOME NOISE!<br><small>Tap like mad</small></span></button><button type="button" id="buzz" hidden>Golden buzzer<br><small id="buzzLeft"></small></button></div><div class="extra"><button type="button" id="shoutBtn" hidden>Shout-out</button><button type="button" id="selfieBtn" hidden>Selfie</button><button type="button" id="soundBtn" hidden>Sounds</button></div><div id="vote" class="vote" hidden></div></div>
+<div id="live"><div id="turn" class="turn" role="alert" hidden></div><div id="invites"></div><div id="wrap" class="vote" hidden></div><div id="last" class="vote" hidden></div><div id="scores" class="scores" hidden></div><div id="ballot" class="vote" style="outline:2px solid var(--gold)" hidden></div><div id="challenge" class="vote" hidden></div><div id="react" class="react" hidden></div><div class="loud"><button type="button" id="noise" hidden><i></i><span>MAKE SOME NOISE!<br><small>Tap like mad</small></span></button><button type="button" id="buzz" hidden>Golden buzzer<br><small id="buzzLeft"></small></button></div><div class="extra"><button type="button" id="shoutBtn" hidden>Shout-out</button><button type="button" id="selfieBtn" hidden>Selfie</button><button type="button" id="soundBtn" hidden>Sounds</button></div><div id="vote" class="vote" hidden></div></div>
 <section id="tab-sing">
   <form id="find" style="display:flex;gap:8px"><input id="q" type="search" placeholder="Song or artist" aria-label="Song or artist" autocomplete="off" enterkeyhint="search"><button type="button" id="duet" aria-pressed="false" style="flex:none">Duets</button></form>
   <div class="chips" id="hints"></div>
@@ -110,7 +110,7 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
   <input id="pin" inputmode="numeric" type="password" autocomplete="off" maxlength="8" placeholder="Host PIN" aria-label="Host PIN"><button class="main">Unlock</button></form>
   <div id="hostBox" hidden>
     <div id="checks"></div>
-    <h2>Playing now</h2><div class="ctl" id="ctl"></div>
+    <h2>Playing now</h2><div class="ctl" id="ctl"></div><button id="never" style="width:100%;margin-top:8px" hidden>Don't use this video again</button>
     <h2>For a laugh</h2><div style="display:grid;gap:8px"><button id="dare">Dare someone to sing a random song</button><button id="wheel">Spin the wheel for the next song</button><button id="crowdVote">Let the crowd pick a song</button></div>
     <h2>Party games</h2>
     <label class="sw">Red against Blue<input type="checkbox" data-opt="teams"></label>
@@ -125,6 +125,8 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
     <p style="margin-top:12px">Wheel of doom</p><div class="chips" id="wheelOpt"></div>
     <h2>Players</h2><div id="people"></div>
     <div id="shots"></div>
+    <h2>Last orders</h2><p>No more songs than there's time for, then the room picks one last song for everybody.</p>
+    <div style="display:flex;gap:8px;margin-top:10px"><input type="time" id="lastAt" aria-label="Last orders at"><button type="button" class="main" id="lastSet">Set</button><button type="button" id="lastOff" hidden>Turn off</button></div>
     <h2>Requests</h2>
     <label class="sw">Take turns fairly<input type="checkbox" data-opt="turns"></label>
     <label class="sw">Approve requests first<input type="checkbox" data-opt="approve"></label>
@@ -133,6 +135,7 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
     <label class="sw">Random songs when nobody's singing<input type="checkbox" data-opt="random"></label>
     <label class="sw">Stop new requests<input type="checkbox" data-opt="locked"></label>
     <h2>Songs waiting per phone</h2><div class="chips" id="limit"></div>
+    <div id="crossed"></div>
     <h2>Queue</h2><button id="clear" style="width:100%">Clear the queue</button>
   </div>
 </section>
@@ -145,7 +148,7 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
 <form id="guestForm" style="display:flex;gap:8px;margin-top:12px"><input id="guest" maxlength="20" placeholder="Someone without a phone" aria-label="Add someone without a phone"><button>Add</button></form>
 <div class="btns"><button type="button" id="askNo">Cancel</button><button type="button" class="main" id="askYes">Add song</button></div></dialog>
 <dialog id="shout"><h2 style="margin-top:0;color:#fff">Shout-out</h2><p>It pops up on the TV over the song.</p><form id="shoutForm" style="margin-top:12px"><input id="shoutText" maxlength="60" placeholder="Go on Ava!" aria-label="Your message" autocomplete="off"><div class="btns"><button type="button" id="shoutNo">Cancel</button><button class="main">Send to the TV</button></div></form></dialog>
-<dialog id="selfie"><h2 style="margin-top:0;color:#fff">How's this one?</h2><img id="snap" alt="Your selfie"><p style="margin-top:10px;color:var(--soft)">It goes on the TV and shows when you sing. Selfies are deleted when karaoke closes.</p><div class="btns"><button type="button" id="again">Another</button><button type="button" class="main" id="sendSnap">Put it on the TV</button></div><div class="btns"><button type="button" id="snapNo">Cancel</button></div></dialog>
+<dialog id="selfie"><h2 style="margin-top:0;color:#fff">How's this one?</h2><img id="snap" alt="Your selfie"><p style="margin-top:10px;color:var(--soft)">It goes on the TV and shows when you sing. Selfies are deleted when the party ends, unless the host saves them.</p><div class="btns"><button type="button" id="again">Another</button><button type="button" class="main" id="sendSnap">Put it on the TV</button></div><div class="btns"><button type="button" id="snapNo">Cancel</button></div></dialog>
 <input type="file" id="camera" accept="image/*" capture="user" hidden aria-label="Take a selfie">
 <dialog id="sounds"><h2 style="margin-top:0;color:#fff">Sounds on the TV</h2><div class="board" id="board"></div><form method="dialog" class="btns"><button>Close</button></form></dialog>
 <dialog id="tip"><h2 style="margin-top:0;color:#fff">Full screen on iPhone</h2><p>iPhones don't let web pages go full screen, but this gets rid of the bars:</p><ol style="padding-left:20px;margin-top:10px"><li>Tap the Share button</li><li>Tap Add to Home Screen, then Add</li><li>Open Karaoke from your Home Screen and type the party code from the TV</li></ol><form method="dialog" class="btns"><button class="main">OK</button></form></dialog>
@@ -260,7 +263,8 @@ function live(){
   $("scores").hidden=!s.scores;if(s.scores)$("scores").replaceChildren(el("span",{class:"red"},"Red "+s.scores.red),el("span",{class:"blue"},"Blue "+s.scores.blue));
   $("shoutBtn").hidden=!s.shouts;$("selfieBtn").hidden=!s.selfies;$("soundBtn").hidden=!s.effects;
   const bl=s.ballot;$("ballot").hidden=!bl;
-  if(bl&&bl.id+bl.yours!==picked){if(!picked.startsWith(bl.id))buzz([200,100,200]);picked=bl.id+bl.yours;$("ballot").replaceChildren(el("b",{},bl.yours<0?"What should everybody sing?":"Vote's in! You can still change it"),el("div",{class:"pick"},...bl.songs.map(([t,a],i)=>{const b=el("button",{type:"button",class:i===bl.yours?"on":"","aria-pressed":i===bl.yours},t,el("small",{},a));b.onclick=()=>tryTo(async()=>{await api("choose",{id:bl.id,place:i});await refresh()});return b})))}
+  if(bl&&bl.id+bl.yours!==picked){if(!picked.startsWith(bl.id))buzz([200,100,200]);picked=bl.id+bl.yours;$("ballot").replaceChildren(el("b",{},bl.yours<0?(bl.final?"Last song of the night! What should everybody sing?":"What should everybody sing?"):"Vote's in! You can still change it"),el("div",{class:"pick"},...bl.songs.map(([t,a],i)=>{const b=el("button",{type:"button",class:i===bl.yours?"on":"","aria-pressed":i===bl.yours},t,el("small",{},a));b.onclick=()=>tryTo(async()=>{await api("choose",{id:bl.id,place:i});await refresh()});return b})))}
+  const la=s.last;$("last").hidden=!la||!(la.done||la.full||la.left<=60);if(la)$("last").textContent=la.done?"That was the last song! Thanks for singing":la.full?"Last orders at "+la.at+". No time for more songs":"Last orders at "+la.at+(la.left?", "+la.left+" min left":"");
   const ch=s.now&&s.now.challenge;$("challenge").hidden=!ch;if(ch)$("challenge").textContent="Challenge: "+ch;
   $("noise").hidden=!s.meter;$("buzz").hidden=!(s.buzzer&&s.me&&s.me.buzzers&&!s.me.buzzed&&!s.now?.mine);if(s.me)$("buzzLeft").textContent=s.me.buzzers>20?"":s.me.buzzers+" left";
   const singing=s.now&&!s.now.random,t=$("turn");
@@ -281,7 +285,7 @@ async function tonight(){
       out.push(el("h2",{},"Sung tonight"),...n.songs.map((x,i)=>el("div",{class:"row"},el("span",{class:"n"},String(i+1)),el("div",{},x.singer,el("small",{},x.title+(x.votes?" · "+x.stars+" out of 5":""))))),el("div",{style:"margin-top:14px"},btn()));
       if(n.over)w.replaceChildren(el("b",{},n.star?"Star of the night: "+n.star.singer+"!":"That's a wrap!"),el("div",{style:"margin-top:10px"},btn()))}
     w.hidden=!(n.over&&n.songs.length);$("tonight").replaceChildren(...out)}catch(e){night=""}}
-let shownTeams,checked="",shotted="";
+let crossed="",shownTeams,checked="",shotted="";
 // Pictures need the party code, so they are fetched rather than linked
 function shot(p){const i=el("img",{class:"shot",alt:p.name+"'s selfie"});fetch("/api/photo?id="+p.id,{headers:{"X-Party":code,"X-Device":device,"X-Host":token}}).then(r=>r.ok?r.blob():null).then(b=>{if(b){i.onload=()=>URL.revokeObjectURL(i.src);i.src=URL.createObjectURL(b)}}).catch(()=>{});return i}
 const host=b=>tryTo(async()=>take(await api("host/do",b)));
@@ -295,6 +299,7 @@ function draw(){
   $("queue").replaceChildren(...(s.queue.length?s.queue.map((e,i)=>{
     const wait=i+(s.now&&!s.now.random?1:0),t=el("div",{class:"tools"});
     if(s.host)t.append(tool("Sing next","Next",()=>host({do:"top",id:e.id})),tool("Move up","↑",()=>host({do:"up",id:e.id})),tool("Move down","↓",()=>host({do:"down",id:e.id})));
+    if(s.host)t.append(tool("Don't use this video again","Bad video",()=>never(e)));
     if(s.host||e.own)t.append(tool("Remove","Remove",()=>drop(e)));else if(e.mine&&!e.all)t.append(tool("Drop out","Drop out",()=>tryTo(async()=>{await api("answer",{id:e.id,yes:false});await refresh()})));
     return el("div",{class:"row"+(e.mine?" mine":"")},el("span",{class:"n"},String(i+1)),el("div",{},el("span",{class:"who"},e.singer+(e.dare?" (dare!)":"")),el("small",{},e.title+(e.asking.length&&e.asking.join()!==e.singer?" · asked "+e.asking.join(", "):"")+(wait?" · about "+wait*4+" min":" · next")),t.children.length?t:null))}):[el("p",{class:"empty"},"No songs waiting.")]));
   live();
@@ -306,6 +311,8 @@ function draw(){
     $("shuffle").hidden=!s.options.teams;
     $("wheelOpt").replaceChildren(...["Never","Now and then","Every song"].map((t,n)=>{const b=tool(t,t,()=>host({do:"option",name:"wheel",value:n}));if(s.options.wheel===n)b.className="main";b.setAttribute("aria-pressed",s.options.wheel===n);return b}));
     $("people").replaceChildren(...(s.players.length?s.players.map(p=>{const t=el("div",{class:"tools",style:"margin:0;flex:none"},tool("Rename "+p.name,"Rename",()=>{const n=prompt("New name",p.name);if(n)host({do:"rename",id:p.id,name:n})}),tool("Remove "+p.name,"Remove",()=>{if(confirm("Remove "+p.name+", and their songs?"))host({do:"send_away",id:p.id})}));return el("div",{class:"row"},el("div",{},(PICS[p.face]||"")+" ",el("span",{class:p.team},p.name),p.phone?null:el("small",{},"No phone")),t)}):[el("p",{class:"empty"},"Nobody has joined yet.")]));
+    $("never").hidden=!s.now||s.counting;$("lastOff").hidden=!s.last;if(document.activeElement!==$("lastAt")&&s.last&&!$("lastAt").value)$("lastAt").value=s.last.at;
+    const cr=JSON.stringify(s.banned);if(cr!==crossed){crossed=cr;$("crossed").replaceChildren(...(s.banned.length?[el("h2",{},"Videos not to use"),...s.banned.slice().reverse().map(x=>el("div",{class:"row"},el("div",{},x.title),tool("Allow "+x.title+" again","Allow",()=>host({do:"unban",id:x.v}))))]:[]))}
     const checks=JSON.stringify(s.check);if(checks!==checked){checked=checks;$("checks").replaceChildren(...(s.check.length?[el("h2",{},"To check"),...s.check.map(c=>el("div",{class:"row"},c.kind==="photo"?shot(c):null,el("div",{},c.name,el("small",{},c.text||"Selfie"),el("div",{class:"tools"},tool("Show it","Show it",()=>host({do:"allow",id:c.id,yes:true})),tool("Say no","Say no",()=>host({do:"allow",id:c.id,yes:false}))))))]:[]))}
     const shots=JSON.stringify(s.photos);if(shots!==shotted){shotted=shots;$("shots").replaceChildren(...(s.photos.length?[el("h2",{},"Selfies"),...s.photos.map(p=>el("div",{class:"row"},shot(p),el("div",{},p.name),tool("Remove "+p.name+"'s selfie","Remove",()=>{if(confirm("Take "+p.name+"'s selfie off the wall?"))host({do:"allow",id:p.id,yes:false})})))]:[]))}
     $("buzzers").replaceChildren(...[1,2,3,5,10,0].map(n=>{const b=tool(n?n+" golden buzzers each":"No limit",n||"No limit",()=>host({do:"option",name:"buzzers",value:n}));if(s.options.buzzers===n)b.className="main";b.setAttribute("aria-pressed",s.options.buzzers===n);return b}));
@@ -313,6 +320,10 @@ function draw(){
 function drop(e){if(confirm("Remove "+e.title+" ("+e.singer+")?"))tryTo(async()=>{await api("remove",{id:e.id});await refresh()})}
 document.querySelectorAll("[data-opt]").forEach(i=>i.onchange=()=>host({do:"option",name:i.dataset.opt,value:i.checked}));
 $("wheel").onclick=()=>tryTo(async()=>{take(await api("host/do",{do:"wheel"}));toast("The wheel spins before the next song")});
+function never(e){if(confirm("Never use this video again?\n"+e.title+"\n\nAnother version is used instead if there is one."))tryTo(async()=>{toast("Looking for another version...");const r=await api("host/do",{do:"never",id:e.id});take(r);toast(r.said)})}
+$("never").onclick=()=>never(state.now);
+$("lastSet").onclick=()=>{if(!$("lastAt").value)return toast("Pick a time first");tryTo(async()=>{const r=await api("host/do",{do:"last",at:$("lastAt").value});take(r);toast("Last orders at "+r.last.at)})};
+$("lastOff").onclick=()=>{$("lastAt").value="";host({do:"last",at:""})};
 $("crowdVote").onclick=()=>tryTo(async()=>{take(await api("host/do",{do:"vote"}));toast("The vote is on everybody's phone");scrollTo(0,0)});
 $("shoutBtn").onclick=()=>{$("shout").showModal();$("shoutText").focus()};$("shoutNo").onclick=()=>$("shout").close();
 $("shoutForm").onsubmit=e=>{e.preventDefault();tryTo(async()=>{const r=await api("shout",{text:$("shoutText").value});$("shoutText").value="";$("shout").close();toast(r.shown?"Look at the TV!":"Sent to the host to check")})};

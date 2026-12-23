@@ -33,12 +33,14 @@ class Mixing:
                 json.dump(now, f)
         _rpc("Settings.SetSettingValue", value=ALWAYS)
 
-    def put_back(self):
+    def put_back(self, shutting_down=False):
+        """When Kodi itself is closing the change may not be kept, so the note stays for next time."""
         self.on = False
         try:
             with open(self.note, encoding="utf-8") as f:
                 before = json.load(f)
-            os.remove(self.note)
+            if not shutting_down:
+                os.remove(self.note)
         except (OSError, ValueError):
             return
         if before in (0, 1):

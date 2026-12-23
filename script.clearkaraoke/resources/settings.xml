@@ -46,6 +46,12 @@
 					<constraints><writable>true</writable><allowempty>true</allowempty></constraints>
 					<control type="button" format="path"><heading>32005</heading></control>
 				</setting>
+				<setting id="selfie_folder" type="path" label="32008" help="">
+					<level>0</level>
+					<default></default>
+					<constraints><writable>true</writable><allowempty>true</allowempty></constraints>
+					<control type="button" format="path"><heading>32008</heading></control>
+				</setting>
 			</group>
 		</category>
 	</section>

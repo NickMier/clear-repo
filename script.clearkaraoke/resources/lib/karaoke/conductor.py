@@ -12,6 +12,7 @@ import xbmcgui
 
 from . import youtube as yt
 from .crowd import LUCKY, together
+from .evening import CLOSERS
 from .party import PartyError
 
 FULLSCREEN = 12005
@@ -64,7 +65,8 @@ class NextUp(xbmcgui.WindowXMLDialog):
         self.getControl(14).setLabel(self.last)
         self.getControl(16).setLabel(self.score)
         self.getControl(21).setLabel("Code  [B]%s[/B]" % self.code)
-        self.getControl(15).setLabel("It's a dare! Next up" if self.entry.get("dare") else "Next up")
+        self.getControl(15).setLabel("The last song of the night" if self.entry.get("final") else
+                                 "It's a dare! Next up" if self.entry.get("dare") else "Next up")
         self.getControl(20).setImage(self.qr)
         self.setFocusId(30)
         threading.Thread(target=self._count, daemon=True).start()
@@ -362,6 +364,8 @@ class Ballot(xbmcgui.WindowXMLDialog):
     def onInit(self):
         self.getControl(20).setImage(self.qr)
         self.getControl(21).setLabel("Code  [B]%s[/B]" % self.code)
+        if self.ballot["final"]:
+            self.getControl(9).setLabel("Last song of the night!")
         for i, (song, artist) in enumerate(self.ballot["songs"]):
             self.getControl(11 + i).setLabel(song)
             self.getControl(31 + i).setLabel(artist)
@@ -473,6 +477,8 @@ class Conductor(xbmc.Player):
         self.stopping = threading.Event()
         self.event = None  # started / ended / stopped / error
         self.playing = False  # our song is on
+        self.redo = False  # the video was crossed off while it was on
+        self.silent = threading.Event()
         self.window = None  # the countdown or the wheel, while one is up
         self.skipping = False
         self.is_paused = False
@@ -550,7 +556,7 @@ class Conductor(xbmc.Player):
 
     def _make_sounds(self):
         folder = os.path.join(self.path, "resources", "sounds")
-        while not self.stopping.wait(0.1):
+        while not self.silent.wait(0.1):
             while self.party.sounds:
                 xbmc.playSFX(os.path.join(folder, self.party.sounds.popleft() + ".wav"), False)
 
@@ -560,6 +566,7 @@ class Conductor(xbmc.Player):
             self.stop()
         if self.thread:
             self.thread.join(8)
+        self.silent.set()
 
     def _run(self):
         overlay = Overlay(self.qr, self.white, self.code, self.options["qr_style"])
@@ -579,7 +586,7 @@ class Conductor(xbmc.Player):
                         self._one(overlay)
                         self.no_random = False
                         self.quiet_since = time.time()
-                elif self.party.options["random"] and not self.no_random and not self.party.held:
+                elif self.party.options["random"] and self.party.final != "done" and not self.no_random and not self.party.held:
                     if not self.ready:
                         self._look_up()
                     elif not self.party.pending and time.time() - self.quiet_since > FILL_AFTER:
@@ -622,21 +629,53 @@ class Conductor(xbmc.Player):
 
     def _votes(self):
         """When a crowd vote is over, its song is fetched in the background."""
+        if self.party.tick(self.playing):
+            self.party.open_ballot(CLOSERS, final=True)
+        final = bool(self.party.ballot and self.party.ballot["final"])
         order = self.party.close_ballot()
         if order:
-            threading.Thread(target=self._fetch, args=(order,), daemon=True).start()
+            threading.Thread(target=self._fetch, args=(order, final), daemon=True).start()
 
-    def _fetch(self, order):
+    def _fetch(self, order, final=False):
         text = "Couldn't find that one on YouTube. Try another vote."
         try:
-            for title, artist in order[:3]:
+            for title, artist in order:
                 song = self._version_of("%s %s" % (title, artist))
                 if song:
-                    self.party.add_everyone(song)
-                    text = "The crowd picked %s. Everybody sings!" % title
+                    self.party.add_everyone(song, final)
+                    text = ("Last song of the night: %s. Everybody sings!" if final else
+                            "The crowd picked %s. Everybody sings!") % title
                     return
         finally:
+            if final and self.party.final == "vote":  # nothing found: YouTube isn't answering
+                self.party.final = "done"
             self.party.end_ballot(text)
+
+    # -- videos not to use again -------------------------------------------
+    def _other_video(self, song):
+        try:
+            return self.youtube.another(song, [song["v"]])
+        except Exception as exc:
+            log("no other version: %r" % exc)
+            return None
+
+    def never(self, entry_id=""):
+        """Crosses a video off: the one that is on, or that of a waiting song. Returns what happened."""
+        on = self.party.current or self.party.filler
+        if not entry_id or on and on["id"] == entry_id:
+            if not on or not self.playing:
+                raise PartyError("Nothing is playing just now.")
+            self.party.ban(on)
+            self.redo = on is self.party.current
+            self.skip()
+            return "Crossed off. Looking for another version" if self.redo else "Crossed off"
+        entry = next((e for e in self.party.queue if e["id"] == entry_id), None)
+        if not entry:
+            raise PartyError("That song has already gone from the queue.")
+        self.party.ban(entry)
+        other = self._other_video(entry)
+        self.party.swap(entry_id, other)
+        return "Crossed off. Using another version" if other else "Crossed off. There's no other version, so it's out of the queue"
 
     def _ballot(self, ballot):
         window = Ballot("ClearKaraokeVote.xml", self.path, "Default", "1080i", ballot=ballot, party=self.party, qr=self.qr,
@@ -728,6 +767,15 @@ class Conductor(xbmc.Player):
             overlay.hide()
             self.floating.hide()
             self.playing = False
+        if self.redo:
+            self.redo = False
+            self.party.finished(False, again=True)
+            other = self._other_video(entry)
+            if other:
+                self.party.again(entry, other)
+            elif entry.get("final"):
+                self.party.final = "done"
+            return
         self.party.finished(how != "failed" and self.sang_enough)
         if how == "stopped" and not self.skipping and not self.stopping.is_set():
             self.party.hold(True)  # Stop on the remote: leave the TV alone until someone carries on
@@ -769,7 +817,8 @@ class Conductor(xbmc.Player):
                 if votes:
                     last = "%s scored %g out of 5 from %d vote%s" % (on["singer"], stars, votes, "" if votes == 1 else "s")
         window = NextUp("ClearKaraokeNext.xml", self.path, "Default", "1080i", entry=entry, qr=self.qr, last=last,
-                        code=self.code, score=score_line(self.party.scores()),
+                        code=self.code, score="     ".join(
+                            t for t in (score_line(self.party.scores()), self.party.last_line()) if t),
                         waiting=lambda: self.party.waiting_for(entry), faces=lambda: self.party.faces_of(entry),
                         after="%s - %s" % (after["singer"], after["title"]) if after else "",
                         seconds=self.options["countdown"],

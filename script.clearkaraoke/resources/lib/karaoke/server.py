@@ -57,11 +57,11 @@ def local_ip():
 
 
 class Server:
-    def __init__(self, party, youtube, control, songs, page, port, icon=b""):
+    def __init__(self, party, youtube, control, songs, page, port, icon=b"", code="", hosts=()):
         self.party, self.youtube, self.control, self.songs, self.page = party, youtube, control, songs, page
         self.icon = icon
-        self.code = "".join(secrets.choice(LETTERS) for _ in range(5))
-        self.hosts = set()
+        self.code = code or "".join(secrets.choice(LETTERS) for _ in range(5))
+        self.hosts = set(hosts)
         self.code_tries, self.pin_tries = Tries(15, 200), Tries(5, 25)
         outer = self
 
@@ -119,6 +119,8 @@ class Server:
                 "meter": p.options["meter"] and self.control.playing and bool(p.current),
                 "buzzer": p.options["buzzer"] and self.control.playing and bool(p.current),
                 "shouts": p.options["shouts"] and self.control.playing, "selfies": p.options["selfies"] and not p.over,
+                "last": {"at": p.last_clock(), "left": p.minutes_left(), "full": p.full_up() and not host,
+                         "done": p.final == "done"} if p.last else None,
                 "effects": p.options["effects"] and not p.over, "ballot": None,
                 "vote": None, "over": p.over, "sung": len(p.night["songs"]),
             }
@@ -130,9 +132,11 @@ class Server:
                                "yours": p.votes.get(on["id"], {}).get(device, 0)}
             b = p.ballot
             if b and b["winner"] is None:
-                out["ballot"] = {"id": b["id"], "songs": b["songs"], "yours": b["votes"].get(device, -1)}
+                out["ballot"] = {"id": b["id"], "songs": b["songs"], "yours": b["votes"].get(device, -1),
+                                 "final": b["final"]}
             if host:
                 out["options"], out["check"] = dict(p.options), p.to_check()
+                out["banned"] = [{"v": v, "title": t} for v, t in list(p.banned.items())[-40:]]
                 out["photos"] = [{"id": q["id"], "name": q["name"]} for q in p.photos if q["ok"]]
             return out
 
@@ -140,6 +144,8 @@ class Server:
         song = self.youtube.songs.get(video_id) or self.party.known_song(video_id)
         if not song:
             raise PartyError("Search for the song again, then add it.")
+        if video_id in self.party.banned:
+            raise PartyError("The host has crossed that video off. Pick another version.")
         return song
 
     def host_do(self, body):
@@ -164,6 +170,12 @@ class Server:
             p.wheel_next = True
         elif action == "allow":
             p.decide(entry, body.get("yes") is True)
+        elif action == "never":
+            return self.control.never(entry)
+        elif action == "unban":
+            p.unban(entry)
+        elif action == "last":
+            p.set_last(str(body.get("at") or ""))
         elif action == "vote":
             self.control.crowd_vote()
         elif action == "dare":
@@ -172,6 +184,7 @@ class Server:
             getattr(self.control, action)()
         else:
             raise PartyError("Unknown action.")
+        return None
 
 
 class _Http(ThreadingHTTPServer):
@@ -245,7 +258,7 @@ class _Handler(BaseHTTPRequestHandler):
             "/api/suggest": lambda: {"names": app.youtube.suggest(args.get("q", "")[:80])},
             "/api/browse": lambda: {"lists": app.songs},
             "/api/tonight": app.party.tonight,
-            "/api/ours": lambda: {"favourites": app.party.favourites, "sung": app.party.sung[:100]},
+            "/api/ours": lambda: {"favourites": app.party.favourites, "sung": app.party.allowed(app.party.sung)[:100]},
         }
         if url.path == "/api/photo":
             return self._answer(self._photo(args.get("id", "")))
@@ -344,6 +357,6 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/api/host/do":
             if not self._host():
                 raise PartyError("Enter the host PIN first.")
-            app.host_do(body)
-            return app.state(self._device(), True)
+            said = app.host_do(body)
+            return dict(app.state(self._device(), True), **({"said": said} if said else {}))
         raise PartyError("Unknown action.")

@@ -62,3 +62,7 @@ msgstr ""
 msgctxt "#32022"
 msgid "Full size"
 msgstr ""
+
+msgctxt "#32008"
+msgid "Folder for saved selfies (empty: ClearSync)"
+msgstr ""

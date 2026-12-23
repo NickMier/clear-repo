@@ -85,6 +85,7 @@ class YouTube:
         self.lock = threading.Lock()
         self.busy = threading.BoundedSemaphore(2)  # a room full of phones mustn't swamp a small box
         self.cache = {}
+        self.allowed = lambda songs: songs  # leaves out videos the host doesn't want again
         self.songs = {}  # every video found so far: phones can only add these
 
     def search(self, text, duet=False):
@@ -98,7 +99,7 @@ class YouTube:
         with self.lock:
             hit = self.cache.get(key)
             if hit and time.time() - hit[0] < KEEP:
-                return hit[1]
+                return self.allowed(hit[1])
         query = text if KARAOKE.search(text) else text + " karaoke"
         address = PLUGIN + "search/?" + urllib.parse.urlencode({"q": query, "params": VIDEOS_ONLY})
         if not self.busy.acquire(timeout=20):
@@ -124,7 +125,7 @@ class YouTube:
                 self.cache.clear()
             self.cache[key] = (time.time(), songs)
             self.songs.update(found)
-        return songs
+        return self.allowed(songs)
 
     def suggest(self, text):
         """What people search for, without the word karaoke on the end."""

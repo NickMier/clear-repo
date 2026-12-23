@@ -9,6 +9,7 @@ import threading
 import time
 
 from .crowd import MAX_GROUP, Crowd
+from .evening import Evening
 from .fun import Fun
 
 OPTIONS = {
@@ -46,7 +47,7 @@ def tidy(text, longest=80):
     return " ".join(text.replace("[", "(").replace("]", ")").split())[:longest].strip()
 
 
-class Party(Crowd, Fun):
+class Party(Crowd, Fun, Evening):
     Error, clean = PartyError, staticmethod(tidy)
 
     def __init__(self, folder):
@@ -82,6 +83,7 @@ class Party(Crowd, Fun):
         self.version = 0
         self._crowd_begins()
         self._fun_begins()
+        self._evening_begins()
 
     # -- files ------------------------------------------------------------
     def _read(self, name, default):
@@ -147,6 +149,8 @@ class Party(Crowd, Fun):
             if not host:
                 if self.options["locked"]:
                     raise PartyError("The host isn't taking any more songs just now.")
+                if self.full_up():
+                    raise PartyError("Last orders! There isn't time for another song before %s." % self.last_clock())
                 limit = self.options["limit"]
                 if limit and sum(1 for e in waiting if e["owner"] == owner) >= limit:
                     raise PartyError(f"You already have {limit} song{'s' if limit != 1 else ''} waiting. Sing one first!")
@@ -166,13 +170,14 @@ class Party(Crowd, Fun):
             self._insert(entry)
             return "queued"
 
-    def add_everyone(self, song):
+    def add_everyone(self, song, final=False):
         """The song the crowd picked goes next, for the whole room."""
         with self.lock:
             self.queue.insert(0, {
                 "id": secrets.token_hex(4), "v": song["v"], "title": song["title"], "channel": song.get("channel", ""),
                 "singer": "Everybody", "owner": "tv", "dare": False, "singers": [], "asking": [], "by": "The crowd",
-                "all": True})
+                "all": True, "final": final})
+            self.final = "song" if final else self.final
             self._changed()
 
     def _find(self, where, entry_id):
@@ -258,8 +263,10 @@ class Party(Crowd, Fun):
                 self.current = None
                 self._changed()
 
-    def finished(self, sung):
+    def finished(self, sung, again=False):
         with self.lock:
+            if self.current and self.current.get("final") and not again:
+                self.final = "done"
             if self.current and sung:
                 e = self.current
                 if not e.get("all"):  # nobody scores themselves
