@@ -613,7 +613,8 @@ class Conductor(xbmc.Player):
         except Exception as exc:
             log("no song for %s: %r" % (idea, exc))
             return None
-        return next((s for s in found if len(yt.words(s["title"]) & yt.words(idea)) >= 2), None)
+        return next((s for s in found if len(yt.words(s["title"]) & yt.words(idea)) >= 2
+                     and not yt.is_part(s["title"])), None)
 
     # -- the crowd picks ---------------------------------------------------
     def crowd_vote(self):

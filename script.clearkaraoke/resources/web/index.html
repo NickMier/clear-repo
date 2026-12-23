@@ -65,6 +65,7 @@ nav button[aria-selected=true]{color:var(--gold);font-weight:700}
 .extra{display:flex;gap:8px}.extra button{flex:1;padding:10px 4px;font-weight:600}
 .board{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:14px}.board button{min-height:60px;font-weight:600}
 .pick{display:grid;gap:8px;margin-top:10px}.pick button{background:var(--line);text-align:left}.pick button small{display:block;color:var(--soft)}.pick button.on{outline:3px solid var(--gold);outline-offset:-3px}
+#duet[aria-pressed=true]{background:var(--gold);color:var(--ink);font-weight:700}
 #snap{width:100%;aspect-ratio:1;object-fit:cover;border-radius:16px;background:var(--card);margin-top:12px;display:block}
 .row img.shot{width:72px;height:72px;object-fit:cover;border-radius:10px;background:var(--card);flex:none}
 .vote{background:var(--card);border-radius:16px;padding:12px 14px;text-align:center}
@@ -93,7 +94,7 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
 <div id="app" hidden>
 <div id="live"><div id="turn" class="turn" role="alert" hidden></div><div id="invites"></div><div id="wrap" class="vote" hidden></div><div id="scores" class="scores" hidden></div><div id="ballot" class="vote" style="outline:2px solid var(--gold)" hidden></div><div id="challenge" class="vote" hidden></div><div id="react" class="react" hidden></div><div class="loud"><button type="button" id="noise" hidden><i></i><span>MAKE SOME NOISE!<br><small>Tap like mad</small></span></button><button type="button" id="buzz" hidden>Golden buzzer<br><small id="buzzLeft"></small></button></div><div class="extra"><button type="button" id="shoutBtn" hidden>Shout-out</button><button type="button" id="selfieBtn" hidden>Selfie</button><button type="button" id="soundBtn" hidden>Sounds</button></div><div id="vote" class="vote" hidden></div></div>
 <section id="tab-sing">
-  <form id="find"><input id="q" type="search" placeholder="Song or artist" aria-label="Song or artist" autocomplete="off" enterkeyhint="search"></form>
+  <form id="find" style="display:flex;gap:8px"><input id="q" type="search" placeholder="Song or artist" aria-label="Song or artist" autocomplete="off" enterkeyhint="search"><button type="button" id="duet" aria-pressed="false" style="flex:none">Duets</button></form>
   <div class="chips" id="hints"></div>
   <div id="found" aria-live="polite"></div>
   <div id="ideas"></div>
@@ -140,6 +141,7 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
 <nav id="nav" hidden role="tablist"><button role="tab" data-tab="sing">Songs</button><button role="tab" data-tab="queue">Queue</button><button role="tab" data-tab="host">Host</button></nav>
 <div id="toast" role="status" popover="manual" hidden></div>
 <dialog id="ask"><h2 style="margin-top:0;color:#fff">Who's singing?</h2><p id="askText"></p><div class="chips" id="askWho"></div>
+<div id="askDuet" style="margin-top:12px;color:var(--soft)" role="status" hidden></div>
 <form id="guestForm" style="display:flex;gap:8px;margin-top:12px"><input id="guest" maxlength="20" placeholder="Someone without a phone" aria-label="Add someone without a phone"><button>Add</button></form>
 <div class="btns"><button type="button" id="askNo">Cancel</button><button type="button" class="main" id="askYes">Add song</button></div></dialog>
 <dialog id="shout"><h2 style="margin-top:0;color:#fff">Shout-out</h2><p>It pops up on the TV over the song.</p><form id="shoutForm" style="margin-top:12px"><input id="shoutText" maxlength="60" placeholder="Go on Ava!" aria-label="Your message" autocomplete="off"><div class="btns"><button type="button" id="shoutNo">Cancel</button><button class="main">Send to the TV</button></div></form></dialog>
@@ -178,7 +180,8 @@ window.onhashchange=()=>{if(location.hash.length>1){code=location.hash.slice(1).
 async function begin(){
   if(!code)return gate();
   try{await refresh()}catch(e){if(!$("gate").hidden)return;gate(e.message);return}
-  store.set("code",code);$("gate").hidden=true;$("joinName").value=name;door();show(tab);
+  store.set("code",code);if(location.hash)history.replaceState(null,"",location.pathname); // a bookmark made from here must not hold tonight's code
+  $("gate").hidden=true;$("joinName").value=name;door();show(tab);
   tryTo(async()=>{lists=(await api("browse")).lists;ours=await api("ours");ideas()});
   poll()}
 function poll(){clearTimeout(timer);timer=setTimeout(async()=>{if(!document.hidden&&code){try{await refresh()}catch(e){if(!code)return;$("me").title=e.message}}poll()},2500)}
@@ -191,11 +194,19 @@ for(const b of $("nav").children)b.onclick=()=>show(b.dataset.tab);
 
 function askWho(song){return new Promise(done=>{
   const d=$("ask"),picked=new Set([state.me.id]),guests=[];$("askText").textContent=song.title;$("guest").value="";
-  const chips=()=>$("askWho").replaceChildren(...state.players.map(p=>{const on=picked.has(p.id),b=el("button",{type:"button",class:on?"on":"","aria-pressed":on},(PICS[p.face]||"")+" "+(p.id===state.me.id?"Me":p.name));b.onclick=()=>{on?picked.delete(p.id):picked.add(p.id);chips()};return b}),...guests.map(g=>{const b=el("button",{type:"button",class:"on"},g+" ✕");b.onclick=()=>{guests.splice(guests.indexOf(g),1);chips()};return b}));
+  let use=null,looked=isDuet(song);$("askDuet").hidden=true;
+  // Two or more singers: see whether somebody has made a duet version
+  const look=async()=>{if(looked||picked.size+guests.length<2)return;looked=true;const box=$("askDuet");box.textContent="Looking for a duet version...";box.hidden=false;
+    let r={};try{r=await api("duet?v="+encodeURIComponent(song.v))}catch(e){}
+    if(!d.open||$("askText").dataset.v!==song.v)return;if(!r.song){box.hidden=true;return}
+    const i=el("input",{type:"checkbox"});i.onchange=()=>{use=i.checked?r.song:null;$("askText").textContent=(use||song).title};box.replaceChildren(el("label",{class:"sw",style:"border:0;color:#fff;padding:0"},"There's a duet version. Use that instead?",i))};
+  $("askText").dataset.v=song.v;
+  const chips=()=>{look();return people()};
+  const people=()=>$("askWho").replaceChildren(...state.players.map(p=>{const on=picked.has(p.id),b=el("button",{type:"button",class:on?"on":"","aria-pressed":on},(PICS[p.face]||"")+" "+(p.id===state.me.id?"Me":p.name));b.onclick=()=>{on?picked.delete(p.id):picked.add(p.id);chips()};return b}),...guests.map(g=>{const b=el("button",{type:"button",class:"on"},g+" ✕");b.onclick=()=>{guests.splice(guests.indexOf(g),1);chips()};return b}));
   const guest=()=>{const g=$("guest").value.trim();$("guest").value="";if(!g)return;const p=state.players.find(p=>p.name.toLowerCase()===g.toLowerCase());if(p)picked.add(p.id);else if(!guests.includes(g))guests.push(g);chips()};
   $("guestForm").onsubmit=e=>{e.preventDefault();guest()};
   $("askNo").onclick=()=>d.close();$("askYes").onclick=()=>{guest();if(!picked.size&&!guests.length)return toast("Pick who's singing");d.returnValue="yes";d.close("yes")};
-  d.returnValue="";d.onclose=()=>done(d.returnValue==="yes"?{people:[...picked],guests}:null);chips();d.showModal()})}
+  d.returnValue="";d.onclose=()=>done(d.returnValue==="yes"?{people:[...picked],guests,song:use||song}:null);d.showModal();chips()})}
 // Joining: everybody has a name before they can do anything
 function door(){const inside=!!state.me&&!editing;$("join").hidden=inside;$("app").hidden=$("nav").hidden=!inside;$("me").hidden=!state.me;
   if(state.me)$("me").textContent=(PICS[state.me.face]||"")+" "+state.me.name;
@@ -206,9 +217,10 @@ $("me").onclick=()=>{editing=true;$("joinName").value=state.me.name;face=state.m
 $("joinBack").onclick=()=>{editing=false;door()};
 $("joinForm").onsubmit=e=>{e.preventDefault();tryTo(async()=>{const s=await api("join",{name:$("joinName").value,face,team:side});name=s.me.name;store.set("name",name);store.set("face",s.me.face);editing=false;$("joinName").blur();take(s);door()})};
 
+const isDuet=s=>/\bduets?\b/i.test(s.title)&&!/part only|you sing|(duet|sing) with (?!(lyrics|words|on|backing|a)\b)|for (fe)?male|male voice| part\)/i.test(s.title);
 async function add(song){
   const who=await askWho(song);if(!who)return;
-  await tryTo(async()=>{const r=await api("add",{v:song.v,people:who.people,guests:who.guests}),asked=who.people.filter(i=>{const p=state.players.find(p=>p.id===i);return p&&p.phone&&i!==state.me.id}).length;toast(r.how==="pending"?"Sent to the host to approve":asked?"Added. We've asked who you picked":"Added to the queue");await refresh()})}
+  await tryTo(async()=>{const r=await api("add",{v:who.song.v,people:who.people,guests:who.guests}),asked=who.people.filter(i=>{const p=state.players.find(p=>p.id===i);return p&&p.phone&&i!==state.me.id}).length;toast(r.how==="pending"?"Sent to the host to approve":asked?"Added. We've asked who you picked":"Added to the queue");await refresh()})}
 async function star(song,b){const on=!state.favourites.includes(song.v);await tryTo(async()=>{await api("favourite",{v:song.v,on});b.classList.toggle("on",on);b.textContent=on?"★":"☆";await refresh();ours=await api("ours")})}
 function songRow(s,small){
   const on=state.favourites.includes(s.v);
@@ -216,12 +228,14 @@ function songRow(s,small){
   const a=el("button",{class:"main small","aria-label":"Add "+s.title},"Add");a.onclick=()=>add(s);
   return el("div",{class:"row"},el("img",{src:"https://i.ytimg.com/vi/"+encodeURIComponent(s.v)+"/mqdefault.jpg",alt:"",loading:"lazy",referrerPolicy:"no-referrer"}),el("div",{},s.title,el("small",{},small||"")),b,a)}
 
-let typing=0;
+let typing=0,duets=false,last="";
+function setDuets(on){duets=on;$("duet").setAttribute("aria-pressed",on)}
+$("duet").onclick=()=>{setDuets(!duets);toast(duets?"Duet versions first":"All versions");if(last&&last===$("q").value.trim())search(last)};
 $("q").oninput=()=>{clearTimeout(typing);const t=$("q").value.trim();if(!t){searchNo++;$("hints").replaceChildren();$("found").replaceChildren();ideas();return}
   typing=setTimeout(async()=>{const n=++searchNo;try{const r=await api("suggest?q="+encodeURIComponent(t));if(n!==searchNo)return;$("hints").replaceChildren(...r.names.slice(0,8).map(x=>{const b=el("button",{type:"button"},x);b.onclick=()=>{$("q").value=x;search(x)};return b}))}catch(e){}},220)};
 $("find").onsubmit=e=>{e.preventDefault();$("q").blur();search($("q").value.trim())};
-async function search(t){if(!t)return;clearTimeout(typing);const n=++searchNo;$("hints").replaceChildren();$("ideas").replaceChildren();$("found").replaceChildren(el("p",{class:"empty"},"Looking for karaoke versions..."));scrollTo(0,0);
-  try{const r=await api("search?q="+encodeURIComponent(t));if(n!==searchNo)return;$("found").replaceChildren(...(r.songs.length?r.songs.map(s=>songRow(s,s.channel)):[el("p",{class:"empty"},"No karaoke versions found. Try the song and artist together.")]))}
+async function search(t,duet=duets){if(!t)return;last=t;clearTimeout(typing);const n=++searchNo;$("hints").replaceChildren();$("ideas").replaceChildren();$("found").replaceChildren(el("p",{class:"empty"},duet?"Looking for duet versions...":"Looking for karaoke versions..."));scrollTo(0,0);
+  try{const r=await api("search?q="+encodeURIComponent(t)+(duet?"&duet=1":""));if(n!==searchNo)return;$("found").replaceChildren(...(r.songs.length?r.songs.map(s=>songRow(s,s.channel)):[el("p",{class:"empty"},"No karaoke versions found. Try the song and artist together.")]))}
   catch(e){if(n===searchNo)$("found").replaceChildren(el("p",{class:"empty bad"},e.message))}}
 function ideas(open){
   if(!lists||$("q").value.trim())return;const out=[];
@@ -229,7 +243,7 @@ function ideas(open){
   if(!open){out.push(el("h2",{},"Need an idea?"));const c=el("div",{class:"chips"}),sup=el("button",{type:"button",class:"main"},"Surprise me");sup.onclick=surprise;c.append(sup);if(ours&&ours.sung.length)c.append(pick("Sung before","sung"));if(ours&&ours.favourites.length)c.append(pick("Favourites","favourites"));lists.forEach(l=>c.append(pick(l.name,l)));out.push(c)}
   else{const back=el("button",{class:"small",type:"button"},"‹ All ideas");back.onclick=()=>ideas();out.push(el("div",{style:"margin-top:14px"},back));
     if(typeof open==="string"){out.push(el("h2",{},open==="sung"?"Sung before":"Favourites"));ours[open].forEach(s=>out.push(songRow(s,s.singer||s.channel)))}
-    else{out.push(el("h2",{},open.name));open.songs.forEach(([s,a])=>{const b=el("button",{class:"small",type:"button","aria-label":"Find "+s},"Find");b.onclick=()=>{$("q").value=s+" "+a;search(s+" "+a)};out.push(el("div",{class:"row"},el("div",{},s,el("small",{},a)),b))})}}
+    else{out.push(el("h2",{},open.name));open.songs.forEach(([s,a])=>{const b=el("button",{class:"small",type:"button","aria-label":"Find "+s},"Find");b.onclick=()=>{$("q").value=s+" "+a;search(s+" "+a,duets||open.name==="Duets")};out.push(el("div",{class:"row"},el("div",{},s,el("small",{},a)),b))})}}
   $("ideas").replaceChildren(...out)}
 
 async function surprise(){

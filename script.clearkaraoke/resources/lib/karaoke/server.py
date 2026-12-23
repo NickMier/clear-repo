@@ -240,7 +240,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(200, app.icon, "image/png")
         routes = {
             "/api/state": lambda: app.state(self._device(), self._host()),
-            "/api/search": lambda: {"songs": app.youtube.search(args.get("q", ""))},
+            "/api/search": lambda: {"songs": app.youtube.search(args.get("q", ""), args.get("duet") == "1")},
+            "/api/duet": lambda: {"song": app.youtube.duet_of(app.song(args.get("v", "")))},
             "/api/suggest": lambda: {"names": app.youtube.suggest(args.get("q", "")[:80])},
             "/api/browse": lambda: {"lists": app.songs},
             "/api/tonight": app.party.tonight,

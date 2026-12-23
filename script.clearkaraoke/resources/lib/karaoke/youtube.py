@@ -18,6 +18,12 @@ KARAOKE = re.compile(r"karaoke|instrumental|sing[\s-]?along|backing track|minus 
 NOISE = re.compile(
     r"karaoke|instrumental|sing[\s-]?along|backing track|minus one|with lyrics|lyrics|lyric video|official|"
     r"\bhd\b|\b4k\b|no (?:lead|guide) (?:vocal|melody)s?|in the style of|made famous by|originally performed by", re.I)
+DUET = re.compile(r"\bduets?\b", re.I)
+# The other singer is on the recording already: fine alone, no good for two people
+PART = re.compile(r"(?:[\w']+\s+){0,2}part only|you sing (?:the )?[\w']+(?: part)?|(?:duet|sing) with (?!(?:lyrics|words|on|backing|a)\b)[\w']+|"
+                  r"duet(?: karaoke)? for (?:fe)?males?|with (?:fe)?male (?:voice|vocals?|singer)|"
+                  r"(?<=\()[\w' .]+ part(?=\))", re.I)
+PLAIN = ("part", "only", "male", "female", "boy", "girl", "you", "sing", "the", "with", "me", "duet", "for", "voice")
 KEEP = 600
 
 
@@ -42,8 +48,28 @@ def song_title(title):
     return tidy(text or title)
 
 
+def titled(title):
+    """The tidy title, still saying so when it is a duet version or has one singer's part left out."""
+    text, part = song_title(title), PART.search(title)
+    if part:
+        what = " ".join(w.lower() if w.lower() in PLAIN else w for w in NOISE.sub(" ", part.group()).split())
+        rest = tidy(" ".join(PART.sub(" ", text).split()).strip(" -–:,|()[]")) or text
+        return "%s (%s)" % (rest, what[:1].upper() + what[1:])
+    if DUET.search(title) and not DUET.search(text):
+        return text + " (Duet)"
+    return text
+
+
+def is_part(title):
+    return bool(PART.search(title))
+
+
+def is_duet(title):
+    return bool(DUET.search(title)) and not is_part(title)
+
+
 def words(text):
-    return set(re.findall(r"\w+", clear_search.fold(NOISE.sub(" ", text)))) - {"the", "a", "by", "version"}
+    return set(re.findall(r"\w+", clear_search.fold(NOISE.sub(" ", PART.sub(" ", text))))) - {"the", "a", "by", "version", "duet"}
 
 
 def _rpc(method, params):
@@ -61,10 +87,13 @@ class YouTube:
         self.cache = {}
         self.songs = {}  # every video found so far: phones can only add these
 
-    def search(self, text):
+    def search(self, text, duet=False):
+        """duet: versions marked as duets come first. Ones with a singer on them already always come last."""
         text = tidy(text, 100)
         if not text:
             return []
+        if duet and not DUET.search(text):  # this way round finds the most
+            text += " duet" if KARAOKE.search(text) else " karaoke duet"
         key = clear_search.fold(text)
         with self.lock:
             hit = self.cache.get(key)
@@ -87,8 +116,9 @@ class YouTube:
             if "/play" not in url.path or not re.fullmatch(r"[\w-]{11}", video_id) or not KARAOKE.search(title):
                 continue
             channel = tidy(" ".join(item.get("studio") or [])[:60])
-            found.setdefault(video_id, {"v": video_id, "title": song_title(title), "channel": channel})
-        songs = list(found.values())
+            found.setdefault(video_id, {"v": video_id, "title": titled(title), "channel": channel})
+        songs = sorted(found.values(), key=lambda s: 2 if is_part(s["title"]) else
+                       0 if DUET.search(text) and is_duet(s["title"]) else 1)
         with self.lock:
             if len(self.cache) > 200:
                 self.cache.clear()
@@ -107,6 +137,17 @@ class YouTube:
                 if name:
                     out.setdefault(name, None)
         return list(out)
+
+    def duet_of(self, song):
+        """A duet version of a song, or None."""
+        if is_duet(song["title"]):
+            return None
+        wanted = words(song["title"])
+        for other in self.search(" ".join(re.findall(r"[\w']+", re.sub(r"\([^)]*\)", "", PART.sub("", song["title"])))), True):
+            if is_duet(other["title"]) and other["v"] != song["v"] and wanted \
+                    and len(wanted & words(other["title"])) >= 0.6 * len(wanted):
+                return other
+        return None
 
     def another(self, song, tried):
         """A different video of the same song, for when one won't play."""

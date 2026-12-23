@@ -15,7 +15,7 @@ from . import clear_search, qr, server, sharing, songs, sounds
 from .conductor import BACK, PLAY, Conductor, log, score_line
 from .crowd import MAX_GROUP, together
 from .party import Party, PartyError
-from .youtube import SearchError, YouTube
+from .youtube import SearchError, YouTube, is_duet
 
 ADDON_ID = "script.clearkaraoke"
 RUNNING = "clearkaraoke.running"
@@ -284,21 +284,26 @@ class Home(xbmcgui.WindowXML):
         rows = []
         for s in songs_:
             row = xbmcgui.ListItem(s["title"], detail(s), offscreen=True)
-            row.setArt({"icon": "https://i.ytimg.com/vi/%s/mqdefault.jpg" % s["v"]})
+            if s["v"]:
+                row.setArt({"icon": "https://i.ytimg.com/vi/%s/mqdefault.jpg" % s["v"]})
             rows.append(row)
-        at = xbmcgui.Dialog().select(heading, rows, useDetails=True)
+        at = xbmcgui.Dialog().select(heading, rows, useDetails=True, preselect=0 if songs_[0]["v"] else 1)
         return songs_[at] if at >= 0 else None
 
-    def _versions(self, text):
+    def _versions(self, text, duet=False):
         xbmc.executebuiltin("ActivateWindow(busydialognocancel)")
         try:
-            found = self.youtube.search(text)
+            found = self.youtube.search(text, duet)
         finally:
             xbmc.executebuiltin("Dialog.Close(busydialognocancel,true)")
         if not found:
             raise SearchError("No karaoke versions found for %s." % text)
+        if not duet and not is_duet(text):
+            found = [{"v": "", "title": "Look for duets", "channel": "Versions for two singers first"}] + found
         song = self._pick(text, found, lambda s: s["channel"])
-        if song:
+        if song and not song["v"]:
+            self._versions(text, True)
+        elif song:
             self._add(song)
 
     def _busy(self, what):
@@ -346,7 +351,7 @@ class Home(xbmcgui.WindowXML):
             names = lists[at]["songs"]
             which = xbmcgui.Dialog().select(lists[at]["name"], ["%s - %s" % (s, a) for s, a in names])
             if which >= 0:
-                return self._versions("%s %s" % tuple(names[which]))
+                return self._versions("%s %s" % tuple(names[which]), lists[at]["name"] == "Duets")
 
     def _known(self, heading, listed, nothing):
         if not listed:
@@ -377,6 +382,14 @@ class Home(xbmcgui.WindowXML):
         names = self._singer()
         if not names:
             return
+        if len(names) > 1 and not is_duet(song["title"]):
+            try:
+                duet = self._busy(lambda: self.youtube.duet_of(song))
+            except SearchError:
+                duet = None
+            if duet and xbmcgui.Dialog().yesno("There's a duet version", duet["title"], nolabel="Keep mine",
+                                               yeslabel="Use the duet"):
+                song = duet
         self.party.add(song, None, "tv", host=True, people=[self.party.person(n) for n in names])
         self.last_singer = names[0]
         singer = together(names)
