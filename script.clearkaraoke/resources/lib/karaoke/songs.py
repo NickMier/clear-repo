@@ -20,3 +20,17 @@ def lists(month):
     if month >= 11 or month == 1:
         names.insert(0 if month == 12 else len(names), "Christmas")
     return [{"name": n, "songs": [s.split("|") for s in _LISTS[n].split(";")]} for n in names]
+
+
+# With the ones to browse, enough for an evening of random songs without repeats
+_MORE_CHRISTMAS = """Wonderful Christmastime|Paul McCartney;Do They Know It's Christmas?|Band Aid;Happy Xmas (War Is Over)|John Lennon;Lonely This Christmas|Mud;Mistletoe and Wine|Cliff Richard;Saviour's Day|Cliff Richard;Stop the Cavalry|Jona Lewie;2000 Miles|The Pretenders;A Spaceman Came Travelling|Chris de Burgh;In Dulci Jubilo|Mike Oldfield;Walking in the Air|Aled Jones;I Believe in Father Christmas|Greg Lake;Christmas Time (Don't Let the Bells End)|The Darkness;Christmas Lights|Coldplay;One More Sleep|Leona Lewis;Underneath the Tree|Kelly Clarkson;Mistletoe|Justin Bieber;Christmas Wrapping|The Waitresses;Christmas (Baby Please Come Home)|Darlene Love;Sleigh Ride|The Ronettes;Let It Snow! Let It Snow! Let It Snow!|Dean Martin;The Christmas Song|Nat King Cole;Holly Jolly Christmas|Burl Ives;It's the Most Wonderful Time of the Year|Andy Williams;Santa Baby|Kylie Minogue;Run Rudolph Run|Chuck Berry;Blue Christmas|Elvis Presley;Santa Claus Is Comin' to Town|The Jackson 5;Thank God It's Christmas|Queen;Little Saint Nick|The Beach Boys;Snowman|Sia;Merry Christmas|Ed Sheeran and Elton John;Santa's Coming for Us|Sia;Like It's Christmas|Jonas Brothers;Cozy Little Christmas|Katy Perry;Winter Wonderland|Tony Bennett"""
+
+
+def christmas():
+    """[(song, artist)] for random songs at Christmas."""
+    return [tuple(s.split("|")) for s in (_LISTS["Christmas"] + ";" + _MORE_CHRISTMAS).split(";")]
+
+
+def christmas_time(today):
+    """The same days as ClearStream's Christmas films: 1 December to 6 January. today: a time.localtime()"""
+    return today.tm_mon == 12 or today.tm_mon == 1 and today.tm_mday <= 6

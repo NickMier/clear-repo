@@ -18,6 +18,7 @@ OPTIONS = {
     "turns": True,  # share the singing out instead of first come, first served
     "random": True,  # a random song while nobody is waiting to sing
     "background": 1,  # which version of it: 0 with lyrics, 1 the music video, 2 karaoke
+    "christmas": 0,  # random songs are Christmas songs: 0 from 1 December to 6 January, 1 always, 2 never
     "guess": True,  # its name stays secret until the end, so people can guess
     "votes": True,  # phones give each song 1 to 5 stars
     "reactions": True,  # claps and hearts from phones float up the TV
@@ -228,7 +229,7 @@ class Party(Crowd, Fun, Evening):
             raise PartyError("No such option.")
         with self.lock:
             was = self.options[name]
-            most = {"limit": 20, "wheel": 2, "buzzers": 20, "background": 2}.get(name)
+            most = {"limit": 20, "wheel": 2, "buzzers": 20, "background": 2, "christmas": 2}.get(name)
             self.options[name] = max(0, min(most, int(value))) if most else bool(value)
             if name == "teams" and value and not was:
                 self.shuffle_teams()

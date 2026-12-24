@@ -24,6 +24,7 @@ FIND, BROWSE, FAVOURITES, SUNG, SONG, CARRY_ON, SKIP, HOST, FINISH, SURPRISE, RE
 CONTEXT = 117
 NEW_SINGER, TOGETHER = "Someone else...", "Several people together..."
 BACKGROUND = ["Lyric videos", "Music videos", "Karaoke versions"]
+CHRISTMAS = ["Automatic (1 Dec to 6 Jan)", "On", "Off"]
 WHEEL = ["Never", "Now and then", "Every song"]
 
 
@@ -453,6 +454,8 @@ class Home(xbmcgui.WindowXML):
                  lambda: p.set_option("random", not o["random"])),
                 ("Random songs are: %s" % BACKGROUND[o["background"]],
                  lambda: p.set_option("background", (o["background"] + 1) % 3)),
+                ("Christmas songs only, for random songs: %s" % CHRISTMAS[o["christmas"]],
+                 lambda: p.set_option("christmas", (o["christmas"] + 1) % 3)),
                 ("Guess the random song, name at the end: %s" % on[o["guess"]],
                  lambda: p.set_option("guess", not o["guess"])),
                 ("Videos not to use: %d" % len(p.banned), self._banned),

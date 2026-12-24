@@ -15,6 +15,7 @@ from . import youtube as yt
 from .crowd import LUCKY, together
 from .evening import CLOSERS
 from .party import PartyError
+from .songs import christmas, christmas_time
 
 FULLSCREEN = 12005
 IDLE_AFTER = 60  # quiet seconds before the big QR code, when random songs are off
@@ -485,8 +486,11 @@ class Conductor(xbmc.Player):
         self.party, self.youtube, self.path, self.options = party, youtube, addon_path, options
         self.qr = self.white = self.code = ""
         self.ideas = list(ideas)  # searches for random songs
-        self.names = names or {}  # {search: (song, artist)}
-        self.bag = []  # shuffled ideas not used yet, so nothing repeats until all have had a go
+        self.names = dict(names or {})  # {search: (song, artist)}
+        festive = {"%s %s" % s: s for s in christmas()}
+        self.names.update(festive)
+        self.lists = {"any": self.ideas, "christmas": list(festive), "rest": [i for i in self.ideas if i not in festive]}
+        self.bags = {}  # shuffled ideas not used yet, so nothing repeats until all have had a go
         self.quiet_since = time.time()
         self.floating = None
         self.idle_details = {}  # name, code and ideas for the idle screen
@@ -587,7 +591,12 @@ class Conductor(xbmc.Player):
         self.silent.set()
 
     def _wants(self):
-        return self.party.options["random"], self.party.options["background"]
+        return self.party.options["random"], self.party.options["background"], self.christmas()
+
+    def christmas(self):
+        """Should random songs be Christmas songs just now?"""
+        choice = self.party.options["christmas"]
+        return choice == 1 or choice == 0 and christmas_time(time.localtime())
 
     def _changed_mind(self):
         """True when the host has just changed something about the random songs: they start afresh, whatever had
@@ -620,7 +629,7 @@ class Conductor(xbmc.Player):
                     self._one(overlay)
                     self.quiet_since = time.time() - max(0, FILL_AFTER - AFTER_SINGER)
                 elif self.party.options["random"] and self.party.final != "done":  # also while the singing is on hold
-                    if self.ready and self.ready["kind"] != self.party.options["background"]:
+                    if self.ready and (self.ready["kind"], self.ready["christmas"]) != self._wants()[1:]:
                         self.ready = None  # the host has changed it since
                     if not self.ready:
                         self._look_up()
@@ -637,20 +646,21 @@ class Conductor(xbmc.Player):
                 self.party.fill(None)
                 self.quiet_since = time.time()
 
-    def surprise(self):
+    def surprise(self, which="any"):
         """A karaoke version of a song nobody asked for, or None."""
-        idea = self._idea()
+        idea = self._idea(which)
         if not idea:
             return random.choice(self.party.favourites) if self.party.favourites else None
         return self._version_of(idea)
 
-    def _idea(self):
-        """The next 'song artist' to surprise people with, or '' for one of the favourites."""
-        if not self.bag:
-            bag = self.ideas + ["" for _ in self.party.favourites[:10]]
+    def _idea(self, which="any"):
+        """The next 'song artist' to surprise people with, or '' for one of the favourites. which: any, christmas, or
+        rest (no Christmas songs)."""
+        if not self.bags.get(which):
+            bag = self.lists[which] + ["" for _ in self.party.favourites[:10] if which != "christmas"]
             random.shuffle(bag)
-            self.bag = bag
-        return self.bag.pop() if self.bag else ""
+            self.bags[which] = bag
+        return self.bags[which].pop() if self.bags[which] else ""
 
     def _version_of(self, idea):
         """The first karaoke version YouTube has of 'song artist', or None."""
@@ -745,25 +755,32 @@ class Conductor(xbmc.Player):
     def background(self, kind):
         """A song for while nobody sings: its music video or the real thing with its lyrics. Karaoke versions
         only when the host has chosen them: without anybody singing they are just a backing track."""
+        festive = self.christmas()
+        which = "christmas" if festive else "rest"
         if kind < 2:
-            idea = self._idea()
+            idea = self._idea(which)
             if not idea and self.party.favourites:
                 idea = random.choice(self.party.favourites)["title"]
             title = idea
             name = self.names.get(idea)
             try:
                 idea = re.sub(r"[^\w\s'&]", " ", idea)
-                found = self.youtube.originals(idea, video=kind == 1) if idea else []
+                artist = name[1] if name else ""
+                found = self.youtube.originals(idea, kind == 1, artist) if idea else []
                 if kind == 1 and idea:  # record companies block some videos outside YouTube: then the words will do
-                    found[1:1] = self.youtube.originals(idea)[:1]
+                    found[1:1] = self.youtube.originals(idea, artist=artist)[:1]
             except Exception as exc:
                 log("no background song for %s: %r" % (idea, exc))
+                self.look_after = time.time() + 30  # YouTube is holding searches back: asking again at once makes it worse
                 return None
             if not found:
                 return None
-            return dict(found[0], spares=found[1:4], kind=kind, name=name or (title, ""))
-        song = self.surprise()
-        return song and dict(song, kind=kind)
+            found = [f for f in found if f["by"]] or found
+            if not found[0]["by"]:
+                name = (found[0]["title"], "")  # somebody else's version: don't give the wrong answer
+            return dict(found[0], spares=found[1:4], kind=kind, christmas=festive, name=name or (title, ""))
+        song = self.surprise(which)
+        return song and dict(song, kind=kind, christmas=festive)
 
     def _look_up(self):
         if self.looking or time.time() < self.look_after:
@@ -773,7 +790,7 @@ class Conductor(xbmc.Player):
             try:
                 self.ready = self.background(self.party.options["background"])
                 if not self.ready:
-                    self.look_after = time.time() + 5  # with the next idea
+                    self.look_after = max(self.look_after, time.time() + 5)  # with the next idea
             finally:
                 self.looking = False
 

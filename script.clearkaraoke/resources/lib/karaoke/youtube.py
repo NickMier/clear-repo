@@ -27,8 +27,8 @@ LYRICS = re.compile(r"\blyrics?\b", re.I)
 OFFICIAL = re.compile(r"official (?:music |hd |4k )?video|music video", re.I)
 STILL = re.compile(r"\blyrics?\b|\baudio\b|visuali[sz]er", re.I)  # a picture or words, not a music video
 # Not the record itself
-OTHER = re.compile(r"\b(?:unofficial|fan[ -]?made|covers?|covered|reaction|reacts?|remix|mashup|parody|tutorial|lesson|chords|nightcore|sped up|"
-                   r"slowed|piano version|(?:no|without|off) vocals?|tribute|8d|live|1 hour|trailer|translated|translation|traducida|espa[nñ]ol|letra)\b", re.I)
+OTHER = re.compile(r"\b(?:unofficial|fan[ -]?made|making of|behind the scenes|rock band|guitar hero|covers?|covered|reaction|reacts?|remix|mashup|parody|tutorial|lesson|chords|nightcore|sped up|"
+                   r"slowed|piano version|(?:no|without|off) vocals?|tribute|8d|live|1 hour|trailer|teasers?|translated|translation|traducida|espa[nñ]ol|letra)\b", re.I)
 PLAIN = ("part", "only", "male", "female", "boy", "girl", "you", "sing", "the", "with", "me", "duet", "for", "voice")
 KEEP = 600
 
@@ -139,18 +139,20 @@ class YouTube:
                             tidy(" ".join(item.get("studio") or [])[:60]), item.get("runtime") or 0))
         return out
 
-    def originals(self, idea, video=False):
-        """The song as it was recorded, for the background: lyric videos, or music videos. Best first."""
-        wanted, out = words(idea), []
+    def originals(self, idea, video=False, artist=""):
+        """The song as it was recorded, for the background: lyric videos, or music videos. Best first, and somebody
+        else's version of it ('by' is False) after the artist's own."""
+        wanted, out, who = words(idea), [], words(artist) - {"and"}
         good = OFFICIAL if video else LYRICS
         for video_id, title, channel, long in self._listed(idea + (" official video" if video else " lyrics")):
             match = len(wanted & words(title)) / max(1, len(wanted))
             if match < 0.6 or not 90 <= (long or 200) <= 480 or OTHER.search(title) or KARAOKE.search(title) \
                     or KARAOKE.search(channel) or "sing king" in channel.lower():
                 continue
-            out.append((0 if good.search(title) else 2 if video and STILL.search(title) else 1, -match, len(out),
-                        {"v": video_id, "title": song_title(title), "channel": channel}))
-        return self.allowed([o[-1] for o in sorted(out, key=lambda o: o[:3])])
+            by = not who or bool(who & words(title + " " + channel))
+            out.append((not by, 0 if good.search(title) else 2 if video and STILL.search(title) else 1, -match, len(out),
+                        {"v": video_id, "title": song_title(title), "channel": channel, "by": by}))
+        return self.allowed([o[-1] for o in sorted(out, key=lambda o: o[:4])])
 
     def suggest(self, text):
         """What people search for, without the word karaoke on the end."""
