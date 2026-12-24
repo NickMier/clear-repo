@@ -133,6 +133,7 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
     <label class="sw">Star votes<input type="checkbox" data-opt="votes"></label>
     <label class="sw">Reactions on the TV<input type="checkbox" data-opt="reactions"></label>
     <label class="sw">Random songs when nobody's singing<input type="checkbox" data-opt="random"></label>
+    <label class="sw">Guess the random song (name at the end)<input type="checkbox" data-opt="guess"></label>
     <div class="chips" id="background" aria-label="Which version of a random song" style="margin:8px 0"></div>
     <label class="sw">Stop new requests<input type="checkbox" data-opt="locked"></label>
     <h2>Songs waiting per phone</h2><div class="chips" id="limit"></div>
@@ -294,7 +295,7 @@ function tool(label,text,f){const b=el("button",{type:"button","aria-label":labe
 function draw(){
   const s=state;
   if(!s.me||editing){if(!s.me)editing=false;if($("join").hidden||s.teams!==shownTeams)door();shownTeams=s.teams;if(!s.me)return}else door();
-  $("now").replaceChildren(s.now?el("div",{class:"now"},el("small",{},s.paused?"Paused":s.now.random?"Nobody's singing":"Singing now"),el("b",{},s.now.random?"Random song. Add yours to take over!":s.now.singer),el("div",{},s.now.title)):el("div",{class:"now"},el("small",{},s.held&&s.queue.length?"Paused by the host":"Nobody's singing"),s.queue.length?"The next song is on its way":"Add a song to get started"));
+  $("now").replaceChildren(s.now?el("div",{class:"now"},el("small",{},s.paused?"Paused":s.now.random?s.held&&s.queue.length?"Singing is paused":"Nobody's singing":"Singing now"),el("b",{},s.now.random?s.held&&s.queue.length?"Random song until the host carries on":"Random song. Add yours to take over!":s.now.singer),el("div",{},s.now.guess?"Can you guess the song? The name comes up at the end":s.now.title),s.now.random&&!s.now.guess?singThis(s.now):null):el("div",{class:"now"},el("small",{},s.held&&s.queue.length?"Paused by the host":"Nobody's singing"),s.queue.length?"The next song is on its way":"Add a song to get started"));
   $("pendingBox").replaceChildren(...(s.pending.length?[el("h2",{},"Waiting for the host"),...s.pending.map(e=>{const t=el("div",{class:"tools"});if(s.host)t.append(tool("Approve","Approve",()=>host({do:"approve",id:e.id})));t.append(tool("Remove",s.host?"Say no":"Remove",()=>drop(e)));return el("div",{class:"row"+(e.mine?" mine":"")},el("div",{},el("span",{class:"who"},e.singer),el("small",{},e.title),t))})]:[]));
   $("qh").textContent=s.queue.length?"Up next ("+s.queue.length+")":"Up next";
   $("queue").replaceChildren(...(s.queue.length?s.queue.map((e,i)=>{
@@ -319,10 +320,11 @@ function draw(){
     const shots=JSON.stringify(s.photos);if(shots!==shotted){shotted=shots;$("shots").replaceChildren(...(s.photos.length?[el("h2",{},"Selfies"),...s.photos.map(p=>el("div",{class:"row"},shot(p),el("div",{},p.name),tool("Remove "+p.name+"'s selfie","Remove",()=>{if(confirm("Take "+p.name+"'s selfie off the wall?"))host({do:"allow",id:p.id,yes:false})})))]:[]))}
     $("buzzers").replaceChildren(...[1,2,3,5,10,0].map(n=>{const b=tool(n?n+" golden buzzers each":"No limit",n||"No limit",()=>host({do:"option",name:"buzzers",value:n}));if(s.options.buzzers===n)b.className="main";b.setAttribute("aria-pressed",s.options.buzzers===n);return b}));
     $("limit").replaceChildren(...[1,2,3,5,10,0].map(n=>{const b=tool(n?n+" songs":"No limit",n||"No limit",()=>host({do:"option",name:"limit",value:n}));if(s.options.limit===n)b.className="main";b.setAttribute("aria-pressed",s.options.limit===n);return b}))}}
+function singThis(n){const b=el("button",{type:"button",class:"main",style:"margin-top:10px;width:100%"},"Sing this one");b.onclick=()=>tryTo(async()=>{if(b.disabled)return;b.disabled=true;b.textContent="Finding the karaoke version...";try{const r=await api("search?q="+encodeURIComponent(n.find));if(r.songs.length)await add(r.songs[0]);else toast("No karaoke version found. Try searching for it")}finally{b.disabled=false;b.textContent="Sing this one"}});return b}
 function drop(e){if(confirm("Remove "+e.title+" ("+e.singer+")?"))tryTo(async()=>{await api("remove",{id:e.id});await refresh()})}
 document.querySelectorAll("[data-opt]").forEach(i=>i.onchange=()=>host({do:"option",name:i.dataset.opt,value:i.checked}));
 $("wheel").onclick=()=>tryTo(async()=>{take(await api("host/do",{do:"wheel"}));toast("The wheel spins before the next song")});
-function never(e){if(confirm("Never use this video again?\n"+e.title+"\n\nAnother version is used instead if there is one."))tryTo(async()=>{toast("Looking for another version...");const r=await api("host/do",{do:"never",id:e.id});take(r);toast(r.said)})}
+function never(e){if(confirm("Never use this video again?\n"+(e.title||"The one that is on now")+"\n\nAnother version is used instead if there is one."))tryTo(async()=>{toast("Looking for another version...");const r=await api("host/do",{do:"never",id:e.id});take(r);toast(r.said)})}
 $("never").onclick=()=>never(state.now);
 $("lastSet").onclick=()=>{if(!$("lastAt").value)return toast("Pick a time first");tryTo(async()=>{const r=await api("host/do",{do:"last",at:$("lastAt").value});take(r);toast("Last orders at "+r.last.at)})};
 $("lastOff").onclick=()=>{$("lastAt").value="";host({do:"last",at:""})};

@@ -17,7 +17,8 @@ OPTIONS = {
     "approve": False,  # the host says yes to each phone request first
     "turns": True,  # share the singing out instead of first come, first served
     "random": True,  # a random song while nobody is waiting to sing
-    "background": 0,  # which version of it: 0 with lyrics, 1 the music video, 2 karaoke
+    "background": 1,  # which version of it: 0 with lyrics, 1 the music video, 2 karaoke
+    "guess": True,  # its name stays secret until the end, so people can guess
     "votes": True,  # phones give each song 1 to 5 stars
     "reactions": True,  # claps and hearts from phones float up the TV
     "meter": True,  # everybody taps to fill the crowd meter
@@ -56,6 +57,8 @@ class Party(Crowd, Fun, Evening):
         self.folder = folder
         saved = self._read("party.json", {})
         self.options = {k: type(v)(saved.get("options", {}).get(k, v)) for k, v in OPTIONS.items()}
+        if saved and not saved.get("music"):  # before 1.5.3 lyric videos were the default, and saved as if chosen
+            self.options["background"] = OPTIONS["background"]
         self.pin = str(saved.get("pin") or "")
         if not re.fullmatch(r"\d{4,8}", self.pin):
             self.pin = "%04d" % secrets.randbelow(10000)
@@ -68,6 +71,8 @@ class Party(Crowd, Fun, Evening):
         self.box = str(saved.get("box") or "")  # this TV's name for its file in the shared folder
         if not re.fullmatch(r"[0-9a-f]{16}", self.box):
             self.box = secrets.token_hex(8)
+            self._save_options()
+        if not saved.get("music"):
             self._save_options()
         self.parties = self._read("parties.json", [])  # past nights, newest first
         self.night = {"at": int(time.time()), "songs": []}
@@ -103,7 +108,8 @@ class Party(Crowd, Fun, Evening):
         os.replace(path + ".part", path)
 
     def _save_options(self):
-        self._write("party.json", {"options": self.options, "pin": self.pin, "box": getattr(self, "box", "")})
+        self._write("party.json", {"options": self.options, "pin": self.pin, "box": getattr(self, "box", ""),
+                                   "music": True})
 
     def _changed(self):
         self.version += 1
@@ -246,6 +252,17 @@ class Party(Crowd, Fun, Evening):
         with self.lock:
             self.filler = song
             self._changed()
+
+    def secret(self):
+        """The random song that is on hasn't been named yet."""
+        return bool(self.filler) and self.options["guess"] and not self.filler.get("told")
+
+    def tell(self):
+        """Everybody may know what the random song is now."""
+        with self.lock:
+            if self.filler and not self.filler.get("told"):
+                self.filler["told"] = True
+                self._changed()
 
     # -- singing ----------------------------------------------------------
     def take_next(self):

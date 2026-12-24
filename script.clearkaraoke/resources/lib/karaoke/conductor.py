@@ -19,6 +19,9 @@ from .party import PartyError
 FULLSCREEN = 12005
 IDLE_AFTER = 60  # quiet seconds before the big QR code, when random songs are off
 FILL_AFTER = 30  # quiet seconds before a random song
+AFTER_SINGER = 12  # the same, straight after somebody has sung
+TELL_AT = 25  # seconds before the end of a random song that its name comes up
+TELL_FOR = 15
 START_WAIT = 45  # seconds for a video to start before trying another
 BACK = (9, 10, 92)
 PLAY = (12, 68, 79, 229)  # pause, play and play/pause: remotes with one button send any of them
@@ -234,6 +237,22 @@ class Floating:
             shown += [self._label(left, 40, 1480 - left, 50, name, "FFFFC83D", 4, "font12"),
                       self._label(left, 88, 1480 - left, 70, text, "FFFFFFFF", 4)]
         self._put_up([(c, moves) for c in shown], lasts)
+
+    def card(self, small, large, under, lasts):
+        """Bottom left, like the music channels: what the random song is, or that it can be guessed."""
+        k = self._k()
+        moves = [("conditional", "effect=slide start=%d,0 end=0,0 time=600 tween=cubic easing=out condition=true"
+                  % int(-1100 * k)), ("conditional", "effect=fade start=100 end=0 time=600 delay=%d condition=true"
+                                      % (lasts * 1000 - 700))]
+        high = 176 if under else 126
+        top = 1000 - high
+        shown = [self._image(60, top, 1000, high, "clear_white.png", "E00B1026"),
+                 self._image(60, top, 8, high, "clear_white.png", "FFFFC83D"),
+                 self._label(96, top + 12, 940, 44, small, "FFFFC83D", 4, "font12"),
+                 self._label(96, top + 56, 940, 60, "[B]%s[/B]" % large, "FFFFFFFF", 4)]
+        if under:
+            shown.append(self._label(96, top + 116, 940, 48, under, "FFD0D6F0", 4, "font12"))
+        self._add([(c, moves) for c in shown], lasts)
 
     def _label(self, x, y, w, h, text, colour, alignment, font="font13"):
         k = self._k()
@@ -461,11 +480,12 @@ class Overlay:
 
 
 class Conductor(xbmc.Player):
-    def __init__(self, party, youtube, addon_path, options, ideas=()):
+    def __init__(self, party, youtube, addon_path, options, ideas=(), names=None):
         super().__init__()
         self.party, self.youtube, self.path, self.options = party, youtube, addon_path, options
         self.qr = self.white = self.code = ""
         self.ideas = list(ideas)  # searches for random songs
+        self.names = names or {}  # {search: (song, artist)}
         self.bag = []  # shuffled ideas not used yet, so nothing repeats until all have had a go
         self.quiet_since = time.time()
         self.floating = None
@@ -476,7 +496,6 @@ class Conductor(xbmc.Player):
         self.wants = self._wants()  # the host's choice of random songs, to notice when it changes
         self.soon = False  # the next random song needn't wait for a quiet spell
         self.broke = False  # a video ended without anybody stopping it
-        self.no_random = False  # Stop was pressed on a random song: none until someone has sung
         self.user_busy = lambda: False  # someone is choosing a song on the TV
         self.stopping = threading.Event()
         self.event = None  # started / ended / stopped / error
@@ -536,11 +555,6 @@ class Conductor(xbmc.Player):
     def carry_on(self):
         self.party.hold(False)
 
-    def random_on(self):
-        self.no_random = False
-        self.quiet_since = 0
-        self.party.hold(False)
-
     def touched(self):
         """Someone is using the remote: not a quiet moment."""
         self.quiet_since = max(self.quiet_since, time.time())
@@ -581,7 +595,7 @@ class Conductor(xbmc.Player):
         now = self._wants()
         if now == self.wants:
             return False
-        self.wants, self.no_random, self.soon, self.look_after = now, False, now[0], 0
+        self.wants, self.soon, self.look_after = now, now[0], 0
         if now[0] and self.party.final == "done":
             self.party.set_last("")
         return True
@@ -593,6 +607,8 @@ class Conductor(xbmc.Player):
             try:
                 self._changed_mind()
                 self._votes()
+                if self.party.held and not self.party.queue:
+                    self.party.hold(False)  # nothing left to carry on with, so there is no button for it either
                 ballot = self.party.ballot
                 if ballot and not ballot["hidden"] and not self.user_busy() and not self.isPlaying():
                     self._ballot(ballot)
@@ -600,19 +616,17 @@ class Conductor(xbmc.Player):
                 if self.user_busy() or self.isPlaying():
                     self.touched()
                     continue
-                if self.party.queue:
-                    if not self.party.held:
-                        self._one(overlay)
-                        self.no_random = False
-                        self.quiet_since = time.time()
-                elif self.party.options["random"] and self.party.final != "done" and not self.no_random and not self.party.held:
+                if self.party.queue and not self.party.held:
+                    self._one(overlay)
+                    self.quiet_since = time.time() - max(0, FILL_AFTER - AFTER_SINGER)
+                elif self.party.options["random"] and self.party.final != "done":  # also while the singing is on hold
                     if self.ready and self.ready["kind"] != self.party.options["background"]:
                         self.ready = None  # the host has changed it since
                     if not self.ready:
                         self._look_up()
                     elif not self.party.pending and (self.soon or time.time() - self.quiet_since > FILL_AFTER):
                         self._random(overlay)
-                elif self.idle_details and not self.party.pending and time.time() - self.quiet_since > IDLE_AFTER:
+                elif self.idle_details and not self.party.queue and not self.party.pending and time.time() - self.quiet_since > IDLE_AFTER:
                     self._idle()
             except Exception as exc:  # the party goes on
                 log("song failed: %r" % exc, xbmc.LOGERROR)
@@ -729,11 +743,14 @@ class Conductor(xbmc.Player):
         return singer, song
 
     def background(self, kind):
-        """A song for while nobody sings: the real thing with its lyrics or its music video, else a karaoke version."""
+        """A song for while nobody sings: its music video or the real thing with its lyrics. Karaoke versions
+        only when the host has chosen them: without anybody singing they are just a backing track."""
         if kind < 2:
             idea = self._idea()
             if not idea and self.party.favourites:
                 idea = random.choice(self.party.favourites)["title"]
+            title = idea
+            name = self.names.get(idea)
             try:
                 idea = re.sub(r"[^\w\s'&]", " ", idea)
                 found = self.youtube.originals(idea, video=kind == 1) if idea else []
@@ -742,8 +759,9 @@ class Conductor(xbmc.Player):
             except Exception as exc:
                 log("no background song for %s: %r" % (idea, exc))
                 return None
-            if found:
-                return dict(found[0], spares=found[1:4], kind=kind)
+            if not found:
+                return None
+            return dict(found[0], spares=found[1:4], kind=kind, name=name or (title, ""))
         song = self.surprise()
         return song and dict(song, kind=kind)
 
@@ -755,7 +773,7 @@ class Conductor(xbmc.Player):
             try:
                 self.ready = self.background(self.party.options["background"])
                 if not self.ready:
-                    self.look_after = time.time() + 15
+                    self.look_after = time.time() + 5  # with the next idea
             finally:
                 self.looking = False
 
@@ -764,13 +782,15 @@ class Conductor(xbmc.Player):
 
     def _random(self, overlay):
         song, self.ready = self.ready, None
-        if self.party.queue or self.user_busy() or self.stopping.is_set():
+        if self.party.queue and not self.party.held or self.user_busy() or self.stopping.is_set():
             return
         self.skipping = self.soon = False
+        name = song.get("name") or (song["title"], "")
         log("random song: %s (%s)" % (song["title"], song["v"]))
         self.party.fill({"id": "", "v": song["v"], "title": song["title"], "channel": song.get("channel", ""),
                          "singer": "Random song", "owner": "", "singers": [], "asking": [],
-                         "spares": song.get("spares", [])})
+                         "spares": song.get("spares", []), "kind": song["kind"],
+                         "song": name[0], "artist": name[1]})
         how = "failed"
         try:
             self._look_up()  # the one after this
@@ -780,11 +800,10 @@ class Conductor(xbmc.Player):
             self.floating.hide()
             self.playing = False
             self.party.fill(None)
-        if how == "stopped" and not self.skipping and not self.broke:
-            self.no_random = True
-            self.party.fill(None)
-        # after a finished or skipped one the next follows quickly
-        self.quiet_since = time.time() - (FILL_AFTER - 4)
+        # After a finished or skipped one the next follows quickly. Stop leaves a moment to use the menu; only the
+        # switch in Host controls ends them
+        stopped = how == "stopped" and not self.skipping and not self.broke
+        self.quiet_since = time.time() - max(0, FILL_AFTER - (AFTER_SINGER if stopped else 4))
 
     def _one(self, overlay):
         entry = self.party.take_next()
@@ -823,8 +842,8 @@ class Conductor(xbmc.Player):
                 self.party.final = "done"
             return
         self.party.finished(how != "failed" and self.sang_enough)
-        if how == "stopped" and not self.skipping and not self.stopping.is_set():
-            self.party.hold(True)  # Stop on the remote: leave the TV alone until someone carries on
+        if how == "stopped" and not self.skipping and not self.broke and self.party.queue and not self.stopping.is_set():
+            self.party.hold(True)  # Stop on the remote: the next singer waits until someone carries on
 
     def _wheel(self, entry):
         entry.pop("challenge", None)
@@ -919,8 +938,9 @@ class Conductor(xbmc.Player):
             other = None
             if len(tried) < 3:
                 try:
-                    other = next((s for s in entry.get("spares", ()) if s["v"] not in tried), None) or \
-                        self.youtube.another(entry, tried)
+                    other = next((s for s in entry.get("spares", ()) if s["v"] not in tried), None)
+                    if not other and entry.get("kind", 2) == 2:  # these are karaoke versions
+                        other = self.youtube.another(entry, tried)
                 except Exception as exc:
                     log("no other version: %r" % exc)
             if not other:
@@ -936,8 +956,12 @@ class Conductor(xbmc.Player):
         if not xbmc.getCondVisibility("Window.IsActive(fullscreenvideo)"):
             xbmc.executebuiltin("ActivateWindow(fullscreenvideo)")
         began, near_end, gone, nudged = time.time(), False, None, False
+        asked = told = False
         if give_way:
             self.party.shows.clear()
+            if self.party.held and self.party.queue:
+                xbmcgui.Dialog().notification("ClearKaraoke", "%s is waiting. Press Back, then Carry on singing."
+                                              % self.party.queue[0]["singer"], time=7000, sound=False)
         while not self.stopping.is_set():
             if self.event in ("ended", "stopped", "error"):
                 break
@@ -945,7 +969,7 @@ class Conductor(xbmc.Player):
             if give_way and self._changed_mind():
                 self.stop()
                 return "gave way"
-            if give_way and (self.party.queue or self.party.ballot) and not self.party.held and not self.user_busy():
+            if give_way and (self.party.queue and not self.party.held or self.party.ballot) and not self.user_busy():
                 self.stop()
                 return "gave way"
             if self.isPlaying():
@@ -957,6 +981,14 @@ class Conductor(xbmc.Player):
                 try:
                     total, at = self.getTotalTime(), self.getTime()
                     near_end = total > 20 and total - at < 6
+                    if give_way and self.party.options["guess"] and xbmc.getCondVisibility("Window.IsActive(fullscreenvideo)"):
+                        if not told and total > 20 and total - at < min(TELL_AT, total / 2):
+                            told = asked = True
+                            self.party.tell()
+                            self.floating.card("That was", entry["song"], entry["artist"], TELL_FOR)
+                        elif not asked and time.time() - began > 3:
+                            asked = True
+                            self.floating.card("Guess the song!", "The name comes up at the end", "", 7)
                     if total > 20 and at > total + 3:  # Kodi can sit on the last picture for ever
                         self.stop()
                         self.event = "ended"
@@ -981,5 +1013,9 @@ class Conductor(xbmc.Player):
                     after = self.party.queue[0]["singer"] if self.party.queue else ""
                 overlay.show("Next: " + after if after else "Scan to sing", self.is_paused)  # some words start straight away
             xbmc.sleep(200)
+        if self.event == "error":
+            self.broke = True
+        elif self.event == "stopped" and near_end:  # over anyway, whatever Kodi calls it
+            self.event = "ended"
         self.sang_enough = self.sang_enough or self.event == "ended"
         return "ended" if self.event == "ended" else "stopped"

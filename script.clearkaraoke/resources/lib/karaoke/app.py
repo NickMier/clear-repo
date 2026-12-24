@@ -20,7 +20,7 @@ from .youtube import SearchError, YouTube, is_duet
 ADDON_ID = "script.clearkaraoke"
 RUNNING, QUIET, AGAIN = "clearkaraoke.running", "clearkaraoke.quiet", "clearkaraoke.again"
 MENU, QUEUE = 100, 200
-FIND, BROWSE, FAVOURITES, SUNG, SONG, CARRY_ON, SKIP, HOST, FINISH, RANDOM, SURPRISE, RECAP, VOTE, WALL = range(14)
+FIND, BROWSE, FAVOURITES, SUNG, SONG, CARRY_ON, SKIP, HOST, FINISH, SURPRISE, RECAP, VOTE, WALL = range(13)
 CONTEXT = 117
 NEW_SINGER, TOGETHER = "Someone else...", "Several people together..."
 BACKGROUND = ["Lyric videos", "Music videos", "Karaoke versions"]
@@ -149,7 +149,7 @@ class Home(xbmcgui.WindowXML):
         p = self.party
         with p.lock:
             now, queue, pending, held = p.current or p.filler, list(p.queue), list(p.pending), p.held
-            key = (p.version, self.conductor.playing, self.conductor.no_random)
+            key = (p.version, self.conductor.playing)
             if key == self.drawn:
                 return
             self.drawn = key
@@ -161,8 +161,6 @@ class Home(xbmcgui.WindowXML):
             menu.append((SONG, "Back to the song"))
         if held and queue:
             menu.append((CARRY_ON, "Carry on singing"))
-        if (self.conductor.no_random or held) and p.options["random"] and not queue and not now:
-            menu.append((RANDOM, "Play random songs"))
         if now:
             menu.append((SKIP, "Skip this song"))
         if p.photos:
@@ -190,9 +188,10 @@ class Home(xbmcgui.WindowXML):
                                                                       else ""), offscreen=True) for e in queue])
         if chosen_id:
             control.selectItem(next((i for i, e in enumerate(queue) if e["id"] == chosen_id), 0))
-        self.getControl(201).setLabel("Random song: %s" % now["title"] if now and now is p.filler else
+        self.getControl(201).setLabel("Paused. Choose Carry on singing when you're ready." if held and queue else
+                                      "Random song: %s" % ("can you guess it?" if p.secret() else now["title"])
+                                      if now and now is p.filler else
                                       "Singing now: %s - %s" % (now["singer"], now["title"]) if now else
-                                      "Paused. Choose Carry on singing when you're ready." if held and queue else
                                       "Up next" if queue else "Choose Finish karaoke to see the star of the night."
                                       if p.final == "done" else "No songs yet. Scan the code or find a song.")
 
@@ -272,8 +271,6 @@ class Home(xbmcgui.WindowXML):
             self._surprise()
         elif what == RECAP:
             self._recap()
-        elif what == RANDOM:
-            self.conductor.random_on()
         elif what == SKIP:
             self.conductor.skip()
         elif what == VOTE:
@@ -456,6 +453,8 @@ class Home(xbmcgui.WindowXML):
                  lambda: p.set_option("random", not o["random"])),
                 ("Random songs are: %s" % BACKGROUND[o["background"]],
                  lambda: p.set_option("background", (o["background"] + 1) % 3)),
+                ("Guess the random song, name at the end: %s" % on[o["guess"]],
+                 lambda: p.set_option("guess", not o["guess"])),
                 ("Videos not to use: %d" % len(p.banned), self._banned),
                 ("Clear the queue", self._clear),
                 ("Share lists between TVs: %s" % self._share_state(), self._share),
@@ -719,7 +718,8 @@ def karaoke():
     options = {"countdown": addon.getSettingInt("countdown"), "overlay": addon.getSettingBool("overlay"),
                "qr_style": addon.getSettingInt("qr_style")}
     ideas = [tuple(s) for one in songs.lists(time.localtime().tm_mon) for s in one["songs"]]
-    conductor = Conductor(party, youtube, path, options, ideas=["%s %s" % i for i in ideas])
+    conductor = Conductor(party, youtube, path, options, ideas=["%s %s" % i for i in ideas],
+                          names={"%s %s" % i: i for i in ideas})
     with open(os.path.join(path, "resources", "web", "index.html"), "rb") as f:
         page = f.read()
     with open(os.path.join(path, "resources", "clearkaraoke-icon-2.png"), "rb") as f:

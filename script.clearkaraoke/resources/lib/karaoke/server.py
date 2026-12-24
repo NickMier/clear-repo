@@ -101,8 +101,14 @@ class Server:
                         "id": e["id"], "dare": bool(e.get("dare")), "v": e["v"], "title": e["title"], "singer": e["singer"],
                         "mine": singing, "all": bool(e.get("all"))}
 
+            random = None
+            if p.filler:
+                random = dict(show(p.filler), random=True, guess=p.secret(),
+                              find=("%s %s" % (p.filler["song"], p.filler["artist"])).strip())
+                if random["guess"]:  # not even in what is sent to the phones
+                    random.update(v="", title="", find="")
             out = {
-                "now": show(p.current) if p.current else dict(show(p.filler), random=True) if p.filler else None,
+                "now": show(p.current) if p.current else random,
                 "paused": self.control.paused(), "counting": self.control.counting(), "held": p.held,
                 "queue": [show(e) for e in p.queue],
                 "pending": [show(e) for e in p.pending if host or e["owner"] == device],
