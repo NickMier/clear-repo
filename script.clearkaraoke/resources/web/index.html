@@ -133,6 +133,7 @@ dialog .btns{display:flex;gap:10px;margin-top:16px}dialog .btns button{flex:1}
     <label class="sw">Star votes<input type="checkbox" data-opt="votes"></label>
     <label class="sw">Reactions on the TV<input type="checkbox" data-opt="reactions"></label>
     <label class="sw">Random songs when nobody's singing<input type="checkbox" data-opt="random"></label>
+    <div class="chips" id="background" aria-label="Which version of a random song" style="margin:8px 0"></div>
     <label class="sw">Stop new requests<input type="checkbox" data-opt="locked"></label>
     <h2>Songs waiting per phone</h2><div class="chips" id="limit"></div>
     <div id="crossed"></div>
@@ -309,6 +310,7 @@ function draw(){
     $("ctl").replaceChildren(...[["Carry on","carry_on",s.held],["Skip","skip",!!s.now],[s.counting?"Start now":s.paused?"Play":"Pause","pause",!!s.now],["Restart","restart",!!s.now&&!s.counting],["Quieter","quieter",true],["Louder","louder",true]].map(([l,d,on])=>{const b=tool(l,l,()=>host({do:d}));b.disabled=!on;return b}));
     document.querySelectorAll("[data-opt]").forEach(i=>i.checked=s.options[i.dataset.opt]);
     $("shuffle").hidden=!s.options.teams;
+    $("background").hidden=!s.options.random;$("background").replaceChildren(...["Lyric videos","Music videos","Karaoke"].map((t,n)=>{const b=tool(t,t,()=>host({do:"option",name:"background",value:n}));if(s.options.background===n)b.className="main";b.setAttribute("aria-pressed",s.options.background===n);return b}));
     $("wheelOpt").replaceChildren(...["Never","Now and then","Every song"].map((t,n)=>{const b=tool(t,t,()=>host({do:"option",name:"wheel",value:n}));if(s.options.wheel===n)b.className="main";b.setAttribute("aria-pressed",s.options.wheel===n);return b}));
     $("people").replaceChildren(...(s.players.length?s.players.map(p=>{const t=el("div",{class:"tools",style:"margin:0;flex:none"},tool("Rename "+p.name,"Rename",()=>{const n=prompt("New name",p.name);if(n)host({do:"rename",id:p.id,name:n})}),tool("Remove "+p.name,"Remove",()=>{if(confirm("Remove "+p.name+", and their songs?"))host({do:"send_away",id:p.id})}));return el("div",{class:"row"},el("div",{},(PICS[p.face]||"")+" ",el("span",{class:p.team},p.name),p.phone?null:el("small",{},"No phone")),t)}):[el("p",{class:"empty"},"Nobody has joined yet.")]));
     $("never").hidden=!s.now||s.counting;$("lastOff").hidden=!s.last;if(document.activeElement!==$("lastAt")&&s.last&&!$("lastAt").value)$("lastAt").value=s.last.at;

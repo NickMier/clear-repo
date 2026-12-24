@@ -4,6 +4,7 @@ version when a video won't play, and moves on."""
 import json
 import os
 import random
+import re
 import threading
 import time
 
@@ -587,6 +588,8 @@ class Conductor(xbmc.Player):
                         self.no_random = False
                         self.quiet_since = time.time()
                 elif self.party.options["random"] and self.party.final != "done" and not self.no_random and not self.party.held:
+                    if self.ready and self.ready["kind"] != self.party.options["background"]:
+                        self.ready = None  # the host has changed it since
                     if not self.ready:
                         self._look_up()
                     elif not self.party.pending and time.time() - self.quiet_since > FILL_AFTER:
@@ -604,14 +607,18 @@ class Conductor(xbmc.Player):
 
     def surprise(self):
         """A karaoke version of a song nobody asked for, or None."""
+        idea = self._idea()
+        if not idea:
+            return random.choice(self.party.favourites) if self.party.favourites else None
+        return self._version_of(idea)
+
+    def _idea(self):
+        """The next 'song artist' to surprise people with, or '' for one of the favourites."""
         if not self.bag:
             bag = self.ideas + ["" for _ in self.party.favourites[:10]]
             random.shuffle(bag)
             self.bag = bag
-        idea = self.bag.pop() if self.bag else ""
-        if not idea:
-            return random.choice(self.party.favourites) if self.party.favourites else None
-        return self._version_of(idea)
+        return self.bag.pop() if self.bag else ""
 
     def _version_of(self, idea):
         """The first karaoke version YouTube has of 'song artist', or None."""
@@ -703,13 +710,29 @@ class Conductor(xbmc.Player):
         self.party.add(song, None, "tv", host=True, dare=True, people=[person])
         return singer, song
 
+    def background(self, kind):
+        """A song for while nobody sings: the real thing with its lyrics or its music video, else a karaoke version."""
+        if kind < 2:
+            idea = self._idea()
+            if not idea and self.party.favourites:
+                idea = random.choice(self.party.favourites)["title"]
+            try:
+                found = self.youtube.originals(re.sub(r"[^\w\s'&]", " ", idea), video=kind == 1) if idea else []
+            except Exception as exc:
+                log("no background song for %s: %r" % (idea, exc))
+                return None
+            if found:
+                return dict(found[0], spares=found[1:4], kind=kind)
+        song = self.surprise()
+        return song and dict(song, kind=kind)
+
     def _look_up(self):
         if self.looking or time.time() < self.look_after:
             return
 
         def look():
             try:
-                self.ready = self.surprise()
+                self.ready = self.background(self.party.options["background"])
                 if not self.ready:
                     self.look_after = time.time() + 15
             finally:
@@ -724,7 +747,8 @@ class Conductor(xbmc.Player):
             return
         self.skipping = False
         self.party.fill({"id": "", "v": song["v"], "title": song["title"], "channel": song.get("channel", ""),
-                         "singer": "Random song", "owner": "", "singers": [], "asking": []})
+                         "singer": "Random song", "owner": "", "singers": [], "asking": [],
+                         "spares": song.get("spares", [])})
         how = "failed"
         try:
             self._look_up()  # the one after this
@@ -873,7 +897,8 @@ class Conductor(xbmc.Player):
             other = None
             if len(tried) < 3:
                 try:
-                    other = self.youtube.another(entry, tried)
+                    other = next((s for s in entry.get("spares", ()) if s["v"] not in tried), None) or \
+                        self.youtube.another(entry, tried)
                 except Exception as exc:
                     log("no other version: %r" % exc)
             if not other:

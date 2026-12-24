@@ -23,6 +23,7 @@ MENU, QUEUE = 100, 200
 FIND, BROWSE, FAVOURITES, SUNG, SONG, CARRY_ON, SKIP, HOST, FINISH, RANDOM, SURPRISE, RECAP, VOTE, WALL = range(14)
 CONTEXT = 117
 NEW_SINGER, TOGETHER = "Someone else...", "Several people together..."
+BACKGROUND = ["Lyric videos", "Music videos", "Karaoke versions"]
 WHEEL = ["Never", "Now and then", "Every song"]
 
 
@@ -453,6 +454,8 @@ class Home(xbmcgui.WindowXML):
                 ("Party games", self._games),
                 ("Random songs when nobody's singing: %s" % on[o["random"]],
                  lambda: p.set_option("random", not o["random"])),
+                ("Random songs are: %s" % BACKGROUND[o["background"]],
+                 lambda: p.set_option("background", (o["background"] + 1) % 3)),
                 ("Videos not to use: %d" % len(p.banned), self._banned),
                 ("Clear the queue", self._clear),
                 ("Share lists between TVs: %s" % self._share_state(), self._share),

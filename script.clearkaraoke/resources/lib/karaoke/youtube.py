@@ -23,6 +23,11 @@ DUET = re.compile(r"\bduets?\b", re.I)
 PART = re.compile(r"(?:[\w']+\s+){0,2}part only|you sing (?:the )?[\w']+(?: part)?|(?:duet|sing) with (?!(?:lyrics|words|on|backing|a)\b)[\w']+|"
                   r"duet(?: karaoke)? for (?:fe)?males?|with (?:fe)?male (?:voice|vocals?|singer)|"
                   r"(?<=\()[\w' .]+ part(?=\))", re.I)
+LYRICS = re.compile(r"\blyrics?\b", re.I)
+OFFICIAL = re.compile(r"official (?:music |hd |4k )?video|music video", re.I)
+# Not the record itself
+OTHER = re.compile(r"\b(?:covers?|covered|reaction|reacts?|remix|mashup|parody|tutorial|lesson|chords|nightcore|sped up|"
+                   r"slowed|8d|live|1 hour|trailer|translated|translation|traducida|espa[nñ]ol|letra)\b", re.I)
 PLAIN = ("part", "only", "male", "female", "boy", "girl", "you", "sing", "the", "with", "me", "duet", "for", "voice")
 KEEP = 600
 
@@ -101,23 +106,10 @@ class YouTube:
             if hit and time.time() - hit[0] < KEEP:
                 return self.allowed(hit[1])
         query = text if KARAOKE.search(text) else text + " karaoke"
-        address = PLUGIN + "search/?" + urllib.parse.urlencode({"q": query, "params": VIDEOS_ONLY})
-        if not self.busy.acquire(timeout=20):
-            raise SearchError("Lots of people are searching. Try again in a moment.")
-        try:
-            files = (_rpc("Files.GetDirectory", {
-                "directory": address, "media": "video", "properties": ["title", "studio"]}) or {}).get("files") or []
-        finally:
-            self.busy.release()
         found = {}
-        for item in files:
-            url = urllib.parse.urlsplit(item.get("file") or "")
-            video_id = urllib.parse.parse_qs(url.query).get("v", [""])[0]
-            title = item.get("title") or item.get("label") or ""
-            if "/play" not in url.path or not re.fullmatch(r"[\w-]{11}", video_id) or not KARAOKE.search(title):
-                continue
-            channel = tidy(" ".join(item.get("studio") or [])[:60])
-            found.setdefault(video_id, {"v": video_id, "title": titled(title), "channel": channel})
+        for video_id, title, channel, _long in self._listed(query):
+            if KARAOKE.search(title):
+                found.setdefault(video_id, {"v": video_id, "title": titled(title), "channel": channel})
         songs = sorted(found.values(), key=lambda s: 2 if is_part(s["title"]) else
                        0 if DUET.search(text) and is_duet(s["title"]) else 1)
         with self.lock:
@@ -126,6 +118,37 @@ class YouTube:
             self.cache[key] = (time.time(), songs)
             self.songs.update(found)
         return self.allowed(songs)
+
+    def _listed(self, query):
+        """[(video, title, channel, seconds)] as YouTube lists them."""
+        address = PLUGIN + "search/?" + urllib.parse.urlencode({"q": query, "params": VIDEOS_ONLY})
+        if not self.busy.acquire(timeout=20):
+            raise SearchError("Lots of people are searching. Try again in a moment.")
+        try:
+            files = (_rpc("Files.GetDirectory", {
+                "directory": address, "media": "video", "properties": ["title", "studio", "runtime"]}) or {}).get("files") or []
+        finally:
+            self.busy.release()
+        out = []
+        for item in files:
+            url = urllib.parse.urlsplit(item.get("file") or "")
+            video_id = urllib.parse.parse_qs(url.query).get("v", [""])[0]
+            if "/play" in url.path and re.fullmatch(r"[\w-]{11}", video_id):
+                out.append((video_id, item.get("title") or item.get("label") or "",
+                            tidy(" ".join(item.get("studio") or [])[:60]), item.get("runtime") or 0))
+        return out
+
+    def originals(self, idea, video=False):
+        """The song as it was recorded, for the background: lyric videos, or music videos. Best first."""
+        wanted, out = words(idea), []
+        good = OFFICIAL if video else LYRICS
+        for video_id, title, channel, long in self._listed(idea + (" official video" if video else " lyrics")):
+            match = len(wanted & words(title)) / max(1, len(wanted))
+            if match < 0.6 or not 90 <= (long or 200) <= 480 or OTHER.search(title) or KARAOKE.search(title):
+                continue
+            out.append((not good.search(title), -match, len(out),
+                        {"v": video_id, "title": song_title(title), "channel": channel}))
+        return self.allowed([o[-1] for o in sorted(out, key=lambda o: o[:3])])
 
     def suggest(self, text):
         """What people search for, without the word karaoke on the end."""
