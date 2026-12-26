@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1026">
+<meta name="theme-color" content="#2a1177">
 <title>ClearTrivia</title>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -11,11 +11,11 @@
 <meta name="apple-mobile-web-app-title" content="Trivia">
 <link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
 <style>
-:root{--bg:#0b1026;--card:#1c2447;--line:#2c3666;--text:#fff;--soft:#a9b4cf;--lime:#b6f04a;--ink:#0b1026;--red:#ff8a80;--good:#15803d;--bad:#b4232c}
+:root{--bg:#1a0b4a;--card:#33207a;--line:#4b36a0;--text:#fff;--soft:#c9bff0;--lime:#ffd84a;--ink:#0b1026;--red:#ff8a80;--good:#15803d;--bad:#b4232c}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
 html,body{min-height:100%}
-body{background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:0 16px calc(24px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto;-webkit-tap-highlight-color:transparent}
+body{background:radial-gradient(circle at 50% 0,#5a27c9 0,#2a1177 45%,#140838 100%) fixed;color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:0 16px calc(24px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto;-webkit-tap-highlight-color:transparent}
 button,input{font:inherit;color:inherit}
 button{border:0;border-radius:14px;background:var(--card);padding:12px 16px;min-height:48px;cursor:pointer;touch-action:manipulation}
 button.main{background:var(--lime);color:var(--ink);font-weight:700}
@@ -47,6 +47,14 @@ form{display:grid;gap:12px}
 .answers.over button.right{opacity:1;background:var(--good)}
 .answers.over button.mine:not(.right){opacity:.75;background:var(--bad)}
 .say{border-radius:16px;padding:14px;text-align:center;font-size:20px;font-weight:800;background:var(--card);margin-top:12px}
+.kind{display:block;text-align:center;font-weight:800;font-size:22px;letter-spacing:-.5px;color:var(--lime);text-transform:uppercase}
+.answers button .no{margin-left:auto;width:36px;height:36px;border-radius:50%;background:#fff;color:#1a0b4a;display:grid;place-items:center;font-weight:800;opacity:1}
+.answers.sort.locked button{opacity:.6}.answers button.gone{opacity:.12!important}
+.half{width:100%;margin-top:10px;background:#1d3a8c;font-weight:800}
+.rob{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.rob button{min-height:110px;font-weight:800;font-size:18px;background:#7a1f8f}.rob button span{display:block;font-size:34px;line-height:1.2}
+.hot{animation:hot .35s ease-in-out infinite alternate}@keyframes hot{to{transform:scale(1.12) rotate(4deg)}}
+@media (prefers-reduced-motion:reduce){.hot{animation:none}}
+.answers button{box-shadow:inset 0 2px 0 rgba(255,255,255,.25),0 3px 0 rgba(0,0,0,.35)}.answers button:active{transform:translateY(2px)}
 .say.yes{background:var(--good)}.say.no{background:var(--bad)}
 .say small{display:block;font-size:15px;font-weight:500}
 .big{text-align:center;padding:36px 0 20px}.big .f{font-size:72px;line-height:1.2}.big h2{font-size:30px;margin:6px 0}
@@ -175,30 +183,53 @@ $("camera").onchange=()=>{const file=$("camera").files[0];if(!file)return;const 
     c.toBlob(async b=>{if(b&&await act("selfie",b))toast("That's you on the TV. It's deleted when the quiz closes.")},"image/jpeg",.85)};i.src=u};
 
 // -- playing ---------------------------------------------------------------
-let shape="";
+let shape="",sorted=[];
+const RULES={builder:"Quicker answers get more points",first:"Only the first right answer scores. One go each!",steal:"The quickest right answer robs somebody",bomb:"Get it right to pass it on, before it goes bang",order:"Tap them in order, then lock it in",pictures:"The quicker the better",final:"Worth more each time. Wrong costs half, sitting out is free. One 50:50 each"};
+// putting things in order: tap to number them, tap a numbered one to go back to there
+function tapOrder(id,n){if(!state.question||state.question.choice!==-1||state.phase!=="question"||sending===id+"*")return;const i=sorted.indexOf(n);if(i>=0)sorted.length=i;else{sorted.push(n);if(sorted.length===3)sorted.push([0,1,2,3].find(x=>!sorted.includes(x)))}buzz(20);play()}
+async function lockIn(id){if(sorted.length<4)return toast("Number all four first");sending=id+"*";buzz(40);play();try{take(await call("answer",{id,choice:sorted}))}catch(e){sending="";if(!e.gone){toast(e.message);if(state)play()}}}
+function sortRound(s,m,q){
+  const over=s.phase==="reveal",done=q.choice!==-1||sending===q.id+"*",mine=Array.isArray(q.choice)?q.choice:sorted,a=$("answers"),say=$("say");
+  $("where").textContent="Tap them first to last  ·  "+s.round.q+" of "+s.round.each;$("bar").hidden=s.phase!=="question";$("lock").hidden=done||s.phase!=="question";$("lock").disabled=mine.length<4;
+  a.className="answers sort"+(done||over?" locked":"")+(over?" over":"");
+  [...a.children].forEach((b,n)=>{const i=over?q.order.indexOf(n):mine.indexOf(n),no=b.querySelector(".no");no.hidden=i<0;no.textContent=i+1;b.disabled=over||done;b.classList.toggle("right",over&&mine.indexOf(n)===i);b.style.order=over?i:"";b.style.opacity=over?1:"";b.querySelector("span").textContent=q.options[n]+(over&&q.notes[n]?"  ("+q.notes[n]+")":"")});
+  say.hidden=!(over||done||s.paused);say.className="say";
+  if(over){say.classList.add(q.ok?"yes":q.points?"":"no");say.replaceChildren(q.ok?"Perfect! +"+q.points:!Array.isArray(q.choice)?"Time's up!":q.points?q.points/150+" in the right place, +"+q.points:"All mixed up!",el("small",{},"You have "+m.points+" points"));if(buzzed!==q.id){buzzed=q.id;buzz(q.ok?[60,60,120]:250)}}
+  else say.textContent=s.paused?"Paused":"Locked in!"}
 function play(){
   const s=state,m=s.me,q=s.question,box=$("play"),place=n=>n+(n%100>10&&n%100<20?"th":["th","st","nd","rd"][n%10]||"th");
-  const asking=(s.phase==="question"||s.phase==="reveal")&&q;
-  const key=asking?"q"+q.id:s.phase;
+  const asking=["question","lock","reveal","bomb"].includes(s.phase)&&q,hot=s.phase==="bomb";
+  const key=asking?"q"+q.id+s.kind:s.phase+(s.victims?"!":"")+(s.phase==="bomb"?s.who.holder_id:"");
   if(key!==shape){shape=key;scrollTo(0,0);box.replaceChildren();
     if(asking){
-      const kids=[el("p",{class:"soft",id:"where",style:"text-align:center"}),el("div",{id:"bar"},el("i"))];
+      const kids=[el("b",{class:"kind"+(hot?" hot":"")},hot?"🥔🔥 You've got it!":s.round.name),el("p",{class:"soft",id:"where",style:"text-align:center"}),el("div",{id:"bar"},el("i"))];
       if(q.picture){const i=el("img",{id:"pic",alt:"The picture for this question"});kids.push(i);picture(q.id,i)}
-      kids.push(el("div",{class:"ask",style:q.picture?"min-height:0":null},q.ask),el("div",{class:"answers",id:"answers"},...q.options.map((o,n)=>{const b=btn("",()=>answer(q.id,n),"a"+n);b.append(el("b",{},"ABCD"[n]),el("span",{},o));return b})),el("div",{id:"say",class:"say",hidden:true,role:"status"}));
-      box.append(...kids);if(s.phase==="question")buzz(60)}}
+      kids.push(el("div",{class:"ask",style:q.picture?"min-height:0":null},q.ask),el("div",{class:"answers",id:"answers"},...q.options.map((o,n)=>{const b=btn("",()=>q.sort?tapOrder(q.id,n):answer(q.id,n),"a"+n);b.append(el("b",{},"ABCD"[n]),el("span",{},o));if(q.sort)b.append(el("i",{class:"no",hidden:true}));return b})),...(q.sort?[btn("Lock it in",()=>lockIn(q.id),"main",{id:"lock",style:"width:100%;margin-top:10px"})]:[]),...("half" in q?[btn("50 : 50",()=>act("half",{id:q.id}),"half",{id:"half"})]:[]),el("div",{id:"say",class:"say",hidden:true,role:"status"}));
+      box.append(...kids);if(s.phase==="question")buzz(60);if(hot)buzz([120,60,120,60,120]);sorted=[]}}
   if(asking){
-    const over=s.phase==="reveal",a=$("answers"),mine=q.choice>=0?q.choice:sending===q.id+"*"?-1:sending.startsWith(q.id+":")?+sending.split(":")[1]:-1,say=$("say");
-    $("where").textContent=s.round.name+(s.round.double?", double points":"")+"  ·  "+s.round.q+" of "+s.round.each;
+    if(q.sort)return sortRound(s,m,q);
+    const over=s.phase==="reveal",a=$("answers"),mine=q.choice>=0?q.choice:sending.startsWith(q.id+":")?+sending.split(":")[1]:-1,say=$("say"),gone=q.gone||[];
+    $("where").textContent=hot?"Get it right to pass it on":(s.round.value?"For "+s.round.value+" points":s.round.subject||({pictures:"Flags, maps and puzzles"})[s.kind]||"Anything goes")+"  ·  "+s.round.q+" of "+s.round.each;if($("half"))$("half").hidden=!(q.half&&s.phase==="question"&&mine<0);
     a.className="answers"+(over?" locked over":mine>=0?" locked":"");
-    [...a.children].forEach((b,n)=>{b.classList.toggle("mine",n===mine);b.classList.toggle("right",over&&n===q.right);b.disabled=over||mine>=0;b.style.opacity=""});
-    $("bar").hidden=over;
-    say.hidden=!(over||mine>=0||s.paused);say.className="say";
-    if(over){const ok=q.choice===q.right;say.classList.add(ok?"yes":"no");say.replaceChildren(ok?"Right! +"+q.points:q.choice<0?"Time's up!":"Not this time",el("small",{},"You're "+place(m.place)+" with "+m.points+" points"));if(buzzed!==q.id){buzzed=q.id;buzz(ok?[60,60,120]:250)}}
+    [...a.children].forEach((b,n)=>{b.classList.toggle("mine",n===mine);b.classList.toggle("right",over&&n===q.right);b.classList.toggle("gone",!over&&gone.includes(n));b.disabled=over||mine>=0||gone.includes(n);b.style.opacity=""});
+    $("bar").hidden=s.phase!=="question";
+    say.hidden=!(over||mine>=0||s.paused||s.round.value);say.className="say";
+    if(over){const ok=q.ok;say.classList.add(ok?"yes":"no");const early=s.kind==="first"&&s.who&&s.who.first;say.replaceChildren(ok&&q.points?(early?"First! +":"Right! +")+q.points:early?early+" got there first":q.choice<0?"Time's up!":q.points<0?"Wrong! "+q.points:"Not this time",el("small",{},"You're "+place(m.place)+" with "+m.points+" points"));if(buzzed!==q.id){buzzed=q.id;buzz(ok?[60,60,120]:250)}}
     else if(s.paused)say.textContent="Paused";
+    else if(q.stuck){say.classList.add("no");say.textContent="Wrong! Another one's coming..."}
+    else if(s.phase==="lock")say.textContent=mine>=0?"Let's see...":"You sat that one out";
+    else if(mine<0)say.replaceChildren("Sure? Then tap",el("small",{},"Wrong costs you "+s.round.value/2+". Doing nothing costs nothing."));
     else if(mine>=0){const left=s.players.filter(p=>!p.in).length;say.replaceChildren("Locked in!",el("small",{},left?"Waiting for "+left+" more":"Here it comes..."))}
     return}
   const rows=()=>s.players.map(p=>el("div",{class:"row"+(p.id===m.id?" me":"")+(s.teams?" "+p.team:"")},s.phase==="lobby"?null:el("span",{class:"n"},String(p.place)),el("span",{},PICS[p.face]),el("span",{class:"w"},p.name),s.phase==="lobby"?el("span",{class:"soft"},LEVELS[p.level][0]):el("b",{},String(p.points))));
   const team=s.scores?el("div",{class:"say"},"Red "+s.scores.red+"  ·  Blue "+s.scores.blue,el("small",{},"Average points a player")):null;
+  const w=s.who||{},show=(f,t,u,c)=>box.replaceChildren(el("div",{class:"big"},el("div",{class:"f"+(c||"")},f),el("h2",{},t),el("p",{class:"soft"},u||"")));
+  if(s.phase==="show"||s.phase==="meet")return show("🐮",s.phase==="show"?"It's showtime!":"That's you, "+m.name+"!","Look at the TV");
+  if(s.phase==="bomb")return show("🥔",w.holder+" has the tattie!","It might be you next. Be ready!"," hot");
+  if(s.phase==="boom"){const me=w.victim_id===m.id;if(buzzed!=="boom"+s.v&&me){buzzed="boom"+s.v;buzz([500,100,300])}return show("💥",me?"BANG! It got you!":"BANG! "+w.victim+" got it!",(me?"You lose ":w.victim+" loses ")+w.took+" points")}
+  if(s.phase==="steal"){if(!s.victims)return show("🫣",w.thief+" is choosing who to rob...","Look innocent");if(buzzed!=="steal"){buzzed="steal";buzz([100,50,100])}
+    return box.replaceChildren(el("h2",{style:"text-align:center"},"Who are you going to rob?"),el("div",{class:"rob"},...s.victims.map(i=>{const p=s.players.find(p=>p.id===i),b=btn("",()=>act("steal",{id:i}));b.append(el("span",{},PICS[p.face]),p.name,el("small",{style:"display:block"},p.points+" points"));return b})))}
+  if(s.phase==="stolen"){const t=w.thief_id===m.id,v=w.victim_id===m.id;return show(t?"🤑":v?"😱":"🫢",t?"You got "+w.took+"!":v?w.thief+" robbed you!":w.thief+" robbed "+w.victim+"!",v?"You lose "+w.took+" points":t?"From "+w.victim:"")}
   if(s.phase==="lobby"){
     const kids=[el("div",{class:"big",style:"padding:20px 0 10px"},el("div",{class:"f"},PICS[m.face]),el("h2",{},"You're in, "+m.name+"!"),el("p",{class:"soft"},"Your questions: "+LEVELS[m.level][0].toLowerCase()+". Tap your name at the top to change that."))];
     if(s.host)kids.push(btn("Start the quiz",()=>hostDo("start"),"main",{style:"width:100%"}));else kids.push(el("p",{style:"text-align:center;font-weight:600"},"Waiting for the quiz to start..."));
@@ -208,12 +239,12 @@ function play(){
     if(buzzed!=="end"){buzzed="end";if(won)buzz([100,80,100,80,300])}
     box.replaceChildren(el("div",{class:"big"},el("div",{class:"f"},won?"🏆":PICS[m.face]),el("h2",{},won===null?"It's a draw!":won?(s.scores?"Your team won!":"You won!"):s.scores?"Good game!":"You came "+place(m.place)),el("p",{class:"soft"},m.points+" points, "+m.right+" right")),...(s.host?[btn("Play again",()=>hostDo("start"),"main",{style:"width:100%;margin-bottom:12px"})]:[]),...(team?[team,el("br")]:[]),...rows())}
   else if(s.phase==="scores")box.replaceChildren(el("h2",{style:"text-align:center"},"You're "+place(m.place)+"!"),...(team?[team,el("br")]:[]),...rows());
-  else box.replaceChildren(el("div",{class:"big"},el("p",{class:"soft"},s.round?"Round "+s.round.n+" of "+s.round.of:""),el("h2",{},s.phase==="round"?s.round.name:"Look at the TV"),el("p",{},s.paused?"Paused":s.phase==="round"?(s.round.double?"Double points!":"Get ready..."):"Your next question is coming up")));
+  else box.replaceChildren(el("div",{class:"big"},el("p",{class:"soft"},s.round?"Round "+s.round.n+" of "+s.round.of:""),el("h2",{},s.phase==="round"?s.round.name:"Look at the TV"),el("p",{},s.paused?"Paused":s.phase==="round"?(RULES[s.kind]||"Get ready..."):"Your next question is coming up")));
   if(buzzed==="end"&&s.phase!=="end")buzzed=""}
 async function answer(id,n){if(sending.startsWith(id+":")||!state.question||state.question.choice>=0)return;sending=id+":"+n;buzz(30);play();
   try{take(await call("answer",{id,choice:n}))}catch(e){sending="";if(!e.gone){toast(e.message);if(state)play()}}}
 async function picture(id,img){try{if(!pics[id]){for(const k in pics){URL.revokeObjectURL(pics[k]);delete pics[k]}pics[id]=URL.createObjectURL(await call("picture?id="+encodeURIComponent(id),null,true))}img.src=pics[id]}catch(e){img.alt="Look at the TV for the picture"}}
-(function clock(){requestAnimationFrame(clock);const b=$("bar");if(!b||!state||state.phase!=="question")return;const left=state.paused?state.left:Math.max(0,(ends-performance.now())/1000);b.firstChild.style.transform="scaleX("+left/state.seconds+")";b.classList.toggle("low",left<5)})();
+(function clock(){requestAnimationFrame(clock);const b=$("bar");if(!b||!state||state.phase!=="question"||!b.firstChild)return;const left=state.paused?state.left:Math.max(0,(ends-performance.now())/1000);b.firstChild.style.transform="scaleX("+left/state.seconds+")";b.classList.toggle("low",left<5)})();
 
 // -- host ------------------------------------------------------------------
 $("hostBtn").onclick=async()=>{hosting=true;if(!cats)try{cats=await call("categories")}catch(e){}if(state){draw();scrollTo(0,0)}};
@@ -228,11 +259,11 @@ function host(){
     out.push(el("h2",{},s.phase==="end"?"Another quiz?":"Ready?"),btn(s.phase==="end"?"Play again":"Start the quiz",()=>{hosting=false;shape="";hostDo("start")},"main",{style:"width:100%"}));
     out.push(...pick("Length","length",[["quick","Quick"],["normal","Normal"],["long","Long"],["all","Every category"]],"two"),...pick("Questions a round","questions",[[5,"5"],[8,"8"],[10,"10"]]),...pick("Time to answer","seconds",[[15,"15 s"],[20,"20 s"],[30,"30 s"]]),el("div",{style:"height:10px"}),flip("Red against Blue","teams"));
     if(o.teams)out.push(btn("Shuffle the teams",()=>hostDo("shuffle"),"",{style:"width:100%;margin-top:10px"}));
-    out.push(flip("Picture round","pictures"),flip("Sound effects","sounds"),...pick("Music","music",MUSIC,"two"));
+    out.push(flip("Game-show rounds","show"),flip("Picture round","pictures"),flip("Morag's voice","voice"),flip("Sound effects","sounds"),...pick("Music","music",MUSIC,"two"));
     if(cats)out.push(el("h3",{},"Categories"),el("div",{class:"chips"},...Object.entries(cats).map(([k,n])=>{const on=o.categories.includes(k);return btn((on?"✓ ":"")+n,()=>set("categories",on?o.categories.filter(c=>c!==k):[...o.categories,k]),on?"on":"",{"aria-pressed":on})})))}
   else{
     const end=btn("Finish this quiz now",()=>{if(end.dataset.sure)hostDo("finish");else{end.dataset.sure=1;end.textContent="Tap again to finish"}});
-    out.push(el("h2",{},"Round "+s.round.n+" of "+s.round.of),el("div",{class:"two"},btn(s.paused?"Carry on":"Pause",()=>hostDo("pause"),"main"),btn("Skip this",()=>hostDo("skip"))),el("div",{style:"height:8px"}),end,flip("Sound effects","sounds"),...pick("Music","music",MUSIC,"two"))}
+    out.push(el("h2",{},"Round "+s.round.n+" of "+s.round.of),el("div",{class:"two"},btn(s.paused?"Carry on":"Pause",()=>hostDo("pause"),"main"),btn("Skip this",()=>hostDo("skip"))),el("div",{style:"height:8px"}),end,flip("Sound effects","sounds"),flip("Morag's voice","voice"),...pick("Music","music",MUSIC,"two"))}
   if(s.players.length)out.push(el("h3",{},"Players"),...s.players.map(p=>{const b=btn("Remove",()=>{if(b.dataset.sure)hostDo("send_away",{id:p.id});else{b.dataset.sure=1;b.textContent="Sure?"}},"",{"aria-label":"Remove "+p.name});return el("div",{class:"row"},el("span",{},PICS[p.face]),el("span",{class:"w"},p.name),b)}));
   $("hostBox").replaceChildren(...out)}
 begin();

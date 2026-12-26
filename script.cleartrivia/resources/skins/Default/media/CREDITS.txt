@@ -1,1 +1,2 @@
-Player pictures and picture puzzles: Noto Color Emoji, Copyright Google LLC, SIL Open Font License 1.1 (https://openfontlicense.org).
+Player pictures: Noto Color Emoji, Copyright Google LLC, SIL Open Font License 1.1 (https://openfontlicense.org).
+Morag, the studio and the rest: drawn for ClearTrivia. Lettering: Inter, SIL Open Font License 1.1.

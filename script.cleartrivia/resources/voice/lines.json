@@ -1,0 +1,356 @@
+{
+ "welcome": [
+  [
+   "welcome-1",
+   4.05,
+   "Good evening, and welcome to ClearTrivia! I'm your host, Morag McCoo!"
+  ],
+  [
+   "welcome-2",
+   4.96,
+   "Lights! Camera! Biscuits! Welcome to ClearTrivia, with me, Morag McCoo!"
+  ],
+  [
+   "welcome-3",
+   4.58,
+   "Hello, hello, and welcome to the show! I'm Morag McCoo, and I've had my fringe done."
+  ]
+ ],
+ "players": [
+  [
+   "players-1",
+   1.98,
+   "Let's meet tonight's contestants!"
+  ],
+  [
+   "players-2",
+   3.06,
+   "Please welcome the brains of the family. And the rest of them!"
+  ]
+ ],
+ "builder": [
+  [
+   "builder-1",
+   4.54,
+   "All In! Everybody answers. Get it right, get it fast, and grab more points."
+  ],
+  [
+   "builder-2",
+   3.68,
+   "It's All In! Everybody plays, and the quicker you are, the more you get."
+  ]
+ ],
+ "first": [
+  [
+   "first-1",
+   5.22,
+   "Quick Draw! Only the first right answer gets the points. Get it wrong, and you're out of that question!"
+  ],
+  [
+   "first-2",
+   4.76,
+   "Quick Draw! First one right takes the lot. The rest of you get nothing, not even a biscuit."
+  ]
+ ],
+ "steal": [
+  [
+   "steal-1",
+   5.73,
+   "Sticky Fingers! The fastest right answer gets to steal points from somebody else. No hard feelings!"
+  ],
+  [
+   "steal-2",
+   4.29,
+   "Time for Sticky Fingers! Be quickest, then help yourself to somebody's points."
+  ]
+ ],
+ "bomb": [
+  [
+   "bomb-1",
+   5.72,
+   "Hot Tattie! Answer right to pass it on. If it goes off in your hands, you lose five hundred points!"
+  ],
+  [
+   "bomb-2",
+   3.71,
+   "It's the Hot Tattie! Get it right to get rid of it, before it goes bang!"
+  ]
+ ],
+ "order": [
+  [
+   "order-1",
+   3.81,
+   "Line Them Up! Put all four in the right order. It's trickier than it looks."
+  ],
+  [
+   "order-2",
+   4.29,
+   "Line Them Up! Tap them in order, one to four. Get your ducks in a row!"
+  ]
+ ],
+ "pictures": [
+  [
+   "pictures-1",
+   3.87,
+   "Picture This! Flags, maps and wee puzzles. Eyes on the screen!"
+  ],
+  [
+   "pictures-2",
+   3.39,
+   "Picture This! Have a good look. It helps if you've got your glasses on."
+  ]
+ ],
+ "final": [
+  [
+   "final-1",
+   7.04,
+   "This is it, the Big Climb! Every question is worth more than the last. A wrong answer costs you half, but doing nothing costs nothing."
+  ],
+  [
+   "final-2",
+   7.14,
+   "It's the Big Climb! The points go up and up. Be wrong and you lose half of it. You have one fifty-fifty each, so use it wisely."
+  ]
+ ],
+ "again": [
+  [
+   "again-1",
+   1.44,
+   "You know how this one goes!"
+  ],
+  [
+   "again-2",
+   1.26,
+   "Here we go again!"
+  ]
+ ],
+ "right": [
+  [
+   "right-1",
+   0.97,
+   "Oh, very good!"
+  ],
+  [
+   "right-2",
+   1.26,
+   "Correct! Well done!"
+  ],
+  [
+   "right-3",
+   1.65,
+   "That's right! I'm impressed."
+  ],
+  [
+   "right-4",
+   0.73,
+   "Spot on!"
+  ],
+  [
+   "right-5",
+   1.15,
+   "Aye, that's the one!"
+  ]
+ ],
+ "allright": [
+  [
+   "allright-1",
+   2.38,
+   "Everybody got it! Have I made these too easy?"
+  ],
+  [
+   "allright-2",
+   1.94,
+   "All of you! What a clever lot."
+  ]
+ ],
+ "wrong": [
+  [
+   "wrong-1",
+   1.37,
+   "Nobody? Not one of you?"
+  ],
+  [
+   "wrong-2",
+   1.86,
+   "Oh dear, oh dear, oh dear."
+  ],
+  [
+   "wrong-3",
+   1.58,
+   "Well, that was a disaster."
+  ],
+  [
+   "wrong-4",
+   1.19,
+   "Och, never mind!"
+  ]
+ ],
+ "quick": [
+  [
+   "quick-1",
+   0.99,
+   "What a quick draw!"
+  ],
+  [
+   "quick-2",
+   1.0,
+   "Fast fingers there!"
+  ],
+  [
+   "quick-3",
+   1.47,
+   "Blink and you'd miss it!"
+  ]
+ ],
+ "choose": [
+  [
+   "choose-1",
+   1.12,
+   "Who are you going to rob?"
+  ],
+  [
+   "choose-2",
+   2.06,
+   "Take your pick. Whose points do you fancy?"
+  ]
+ ],
+ "stolen": [
+  [
+   "stolen-1",
+   1.02,
+   "Ooh, that's cheeky!"
+  ],
+  [
+   "stolen-2",
+   0.77,
+   "Daylight robbery!"
+  ],
+  [
+   "stolen-3",
+   1.61,
+   "There'll be words about that later!"
+  ]
+ ],
+ "boom": [
+  [
+   "boom-1",
+   1.65,
+   "Boom! That's gone everywhere!"
+  ],
+  [
+   "boom-2",
+   1.16,
+   "Ooh, mashed tattie!"
+  ],
+  [
+   "boom-3",
+   1.84,
+   "Bang! Somebody fetch a mop!"
+  ]
+ ],
+ "tense": [
+  [
+   "tense-1",
+   1.03,
+   "Let's see, then."
+  ],
+  [
+   "tense-2",
+   1.54,
+   "The tension is unbearable."
+  ],
+  [
+   "tense-3",
+   0.91,
+   "Are you sure about that?"
+  ]
+ ],
+ "scores": [
+  [
+   "scores-1",
+   1.41,
+   "Let's have a look at the scores."
+  ],
+  [
+   "scores-2",
+   1.3,
+   "Time to see who's winning."
+  ],
+  [
+   "scores-3",
+   1.25,
+   "How are we all doing?"
+  ]
+ ],
+ "close": [
+  [
+   "close-1",
+   1.53,
+   "Ooh, it's close at the top!"
+  ]
+ ],
+ "runaway": [
+  [
+   "runaway-1",
+   2.93,
+   "Somebody's running away with it! Will nobody stop them?"
+  ]
+ ],
+ "beforefinal": [
+  [
+   "beforefinal-1",
+   1.41,
+   "It all comes down to this."
+  ],
+  [
+   "beforefinal-2",
+   2.93,
+   "Anybody can still win it. Hold on to your hats!"
+  ]
+ ],
+ "winner": [
+  [
+   "winner-1",
+   2.37,
+   "We have a winner! Give them a big hand!"
+  ],
+  [
+   "winner-2",
+   1.93,
+   "And that's the show! What a champion!"
+  ]
+ ],
+ "draw": [
+  [
+   "draw-1",
+   1.69,
+   "It's a draw! I don't believe it!"
+  ]
+ ],
+ "paused": [
+  [
+   "paused-1",
+   2.07,
+   "Take your time. I'll put the kettle on."
+  ]
+ ],
+ "bye": [
+  [
+   "bye-1",
+   1.69,
+   "Thanks for playing. Haste ye back!"
+  ]
+ ],
+ "nudge": [
+  [
+   "nudge-1",
+   1.18,
+   "Come on, tick tock!"
+  ],
+  [
+   "nudge-2",
+   1.75,
+   "Hurry up, I'm growing old here!"
+  ]
+ ]
+}

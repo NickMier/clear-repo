@@ -14,7 +14,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from .game import LARGEST_PHOTO, GameError
+from .game import LARGEST_PHOTO, MORE_TIME, GameError
 from .questions import CATEGORIES
 
 LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # none that look alike
@@ -97,24 +97,46 @@ class Server:
             me, places = g.player(device), g.places()
             out = {
                 "v": g.version, "phase": g.phase, "paused": g.paused, "left": round(g.left(), 2), "host": host,
-                "seconds": g.options["seconds"], "teams": g.options["teams"], "scores": g.scores(),
-                "round": {"n": g.round + 1, "of": len(g.plan), "name": g.round_name(), "double": g.double(),
-                          "q": min(g.number + 1, g.options["questions"]), "each": g.options["questions"]} if g.plan else None,
+                "seconds": g.options["seconds"] + (MORE_TIME if g.kind() == "order" else 0), "teams": g.options["teams"], "scores": g.scores(),
+                "kind": g.kind(),
+                "round": {"n": g.round + 1, "of": len(g.plan), "name": g.round_name(), "subject": g.subject(),
+                          "q": min(g.number + 1, g.count()), "each": g.count(),
+                          "value": g.value() if g.kind() == "final" else 0} if g.plan else None,
                 "players": [{"id": p["id"], "name": p["name"], "face": p["face"], "team": p["team"], "level": p["level"],
                              "points": p["points"], "place": places[p["id"]], "in": p["id"] in g.answers}
                             for p in g.ranking()],
-                "me": None, "question": None,
+                "me": None, "question": None, "who": None,
             }
+            if g.phase == "bomb":
+                out["left"] = 0  # nobody is told when it goes off
+            named = {k: g.players[i]["name"] for k, i in (
+                ("thief", g.thief), ("victim", g.victim), ("holder", g.bomb and g.bomb["holder"]),
+                ("first", g.winner() if g.phase == "reveal" and g.kind() == "first" else None)) if i in g.players}
+            if named:
+                out["who"] = dict(named, took=g.took, thief_id=g.thief, holder_id=g.bomb["holder"] if g.bomb else None,
+                                  victim_id=g.victim)
+            if me and g.phase == "steal" and me["id"] == g.thief:
+                out["victims"] = [p["id"] for p in g.victims()]
             if me:
                 out["me"] = {k: me[k] for k in ("id", "name", "face", "team", "level", "points", "right")}
                 out["me"].update(place=places[me["id"]], photo=bool(me["photo"]))
-                q = g._asked(me) if g.phase in ("question", "reveal") else None
+                q = g._asked(me) if g.phase in ("question", "lock", "reveal", "bomb") else None
                 if q:
                     mine = g.answers.get(me["id"])
                     out["question"] = {"id": q["id"], "ask": q["ask"], "options": q["options"], "picture": bool(q["picture"]),
                                        "choice": mine["choice"] if mine else -1}
+                    if "order" in q:
+                        out["question"]["sort"] = True
+                    if g.bomb and g.bomb["last"] is not None:
+                        out["question"].update(choice=g.bomb["last"], stuck=True)
+                    if g.kind() == "final":
+                        gone = me.get("gone") or [""]
+                        out["question"].update(half=bool(me.get("half")), gone=gone[1:] if gone[0] == q["id"] else [])
                     if g.phase == "reveal":
-                        out["question"].update(right=q["right"], points=mine["points"] if mine else 0)
+                        out["question"].update(right=q["right"], points=mine["points"] if mine else 0,
+                                               ok=bool(mine and mine["right"]))
+                        if "order" in q:
+                            out["question"].update(order=q["order"], notes=q["notes"])
             if host:
                 out["options"] = dict(g.options)
             return out
@@ -244,6 +266,10 @@ class _Handler(BaseHTTPRequestHandler):
             app.game.join(device, body.get("name"), str(body.get("face")), str(body.get("level")), str(body.get("team")))
         elif path == "/api/answer":
             app.game.answer(device, str(body.get("id")), body.get("choice"))
+        elif path == "/api/half":
+            app.game.half(device)
+        elif path == "/api/steal":
+            app.game.choose(device, str(body.get("id")))
         elif path == "/api/host/login":
             who = self.client_address[0]
             if app.pin_tries.blocked(who):

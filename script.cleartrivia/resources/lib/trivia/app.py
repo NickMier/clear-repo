@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""ClearTrivia on the TV: one window whose screens follow the game."""
+"""ClearTrivia on the TV: one window whose screens follow the game, and Morag McCoo, who presents it."""
+import collections
+import json
 import os
 import re
 import threading
@@ -11,7 +13,7 @@ import xbmcgui
 import xbmcvfs
 
 from . import music, qr, server, sounds
-from .game import LENGTHS, MUSIC, QUESTIONS, SECONDS, Game, GameError
+from .game import LADDER, LENGTHS, MORE_TIME, MUSIC, QUESTIONS, SECONDS, Game, GameError
 from .questions import CATEGORIES, LEVELS, Bank
 
 ADDON_ID, TITLE = "script.cleartrivia", "ClearTrivia"
@@ -19,13 +21,17 @@ RUNNING = "cleartrivia.running"
 BACK = (9, 10, 92, 110, 216)
 PLAY = (12, 68, 79, 229)
 MENU, END_MENU, NOWHERE = 100, 900, 30
-START, LENGTH, TIME, TEAMS, SHUFFLE, SUBJECTS, PICTURES, PLAYERS, PIN, SOUNDS, CLOSE, AGAIN, LOBBY, EACH, TUNES = range(15)
+START, LENGTH, TIME, TEAMS, SHUFFLE, SUBJECTS, PICTURES, PLAYERS, PIN, SOUNDS, CLOSE, AGAIN, LOBBY, EACH, TUNES, SHOW, VOICE = range(17)
 LENGTH_NAMES = {"quick": "Quick", "normal": "Normal", "long": "Long", "all": "Every category"}
 ON = {True: "On", False: "Off"}
-COLOURS = ("FFD9434A", "FF2F74E0", "FFC7760A", "FF8A4FE0")
-TEAM_COLOURS = {"red": "FF7A2A3A", "blue": "FF254C94", "": "FF1C2447"}
-CARD, RIGHT = "FF1C2447", "FF16A34A"
-SLOTS, ROWS, END_ROWS, LOBBY_SLOTS = 10, 8, 7, 12
+COLOURS = ("FFE23B4E", "FF2C7BF2", "FFE08A00", "FF8B45EE")
+TEAM_COLOURS = {"red": "FFC22B45", "blue": "FF2A5FD0"}
+PLAYER_COLOURS = ("FFD6336C", "FF2B8AF0", "FFE67700", "FF2F9E44", "FF9C36E8", "FF0CA0A0", "FFC9A400", "FF7A5AF0")
+KIND_COLOURS = {"builder": "8076FF5A", "first": "80FFC03A", "steal": "80FF6AE0", "bomb": "80FF6A3A", "order": "805AD8FF",
+                "pictures": "809A7AFF", "final": "80FFE27A"}
+RIGHT = "FF16A34A"
+SLOTS, PODIUMS, END_ROWS, LOBBY_SLOTS, CARDS = 8, 8, 7, 12, 10
+SMALL = ("question1", "question2", "question3", "bomb")  # screens on which Morag stands beside the podiums
 
 
 def log(text, level=xbmc.LOGINFO):
@@ -53,6 +59,8 @@ class Table(xbmcgui.WindowXML):
         self.busy, self.ready, self.stopping = False, False, threading.Event()
         self.menu, self.end_menu = [], []
         self.drawn, self.screen, self.ticked, self.bar = 0, "", 0, -1
+        self.noises = collections.deque(maxlen=8)  # sound files for listen() to play
+        self.saying, self.mood, self.quiet_at = [], "", 0  # what Morag has still to say; when she stops talking
         self.shown = {}  # what is on each control, so that only changes are sent to Kodi
 
     # -- small helpers ------------------------------------------------------
@@ -79,13 +87,36 @@ class Table(xbmcgui.WindowXML):
     def _face(self, p):
         return p["photo"] or os.path.join(self.media, "face-%s.png" % p["face"])
 
+    def _colour(self, p):
+        return TEAM_COLOURS.get(p["team"]) if self.game.options["teams"] and p["team"] else PLAYER_COLOURS[p.get("colour", 0) % 8]
+
+    def _prop(self, name, value):
+        if self.shown.get(("prop", name)) != value:
+            self.shown[("prop", name)] = value
+            self.setProperty(name, value)
+
+    def _look(self, mood):
+        """Morag's face: idle, happy or shock."""
+        if mood != self.mood:
+            self.mood = mood
+            for control in (6100, 6101, 6102):
+                self._image(control, os.path.join(self.media, "morag-%s.png" % mood))
+
     def _go(self, screen):
         if screen != self.screen:
-            before, self.screen = self.screen, screen
+            self.screen = screen
             self.setProperty("screen", screen)
-            if screen == "lobby" or screen == "end" or before in ("", "lobby", "end"):
-                xbmc.sleep(60)  # a list takes the focus only once it can be seen
-                self.setFocusId({"lobby": MENU, "end": END_MENU}.get(screen, NOWHERE))
+
+    def _focus(self):
+        """Keeps the remote on what it's for. A menu only takes the focus once Kodi has drawn it, and how long that
+        takes depends on the box, so this is looked after all the time."""
+        wanted = {"lobby": MENU, "end": END_MENU}.get(self.screen, NOWHERE)
+        try:
+            if self.getFocusId() == wanted:
+                return
+        except RuntimeError:  # nothing has it
+            pass
+        self.setFocusId(wanted)
 
     # -- drawing ------------------------------------------------------------
     def onInit(self):
@@ -106,9 +137,10 @@ class Table(xbmcgui.WindowXML):
                 return
             self.drawn = g.version
             phase = g.phase
-            getattr(self, "_draw_" + {"reveal": "question"}.get(phase, phase))()
+            getattr(self, "_draw_" + {"reveal": "question", "lock": "question"}.get(phase, phase))()
+            self._prop("kind", g.kind() if phase != "end" else "")
             self.setProperty("paused", "1" if g.paused else "")
-        if phase in ("lobby", "round", "scores", "end"):
+        if phase not in ("question", "lock", "reveal"):
             self._go(phase)
 
     def _fill(self, control, rows, name):
@@ -117,6 +149,15 @@ class Table(xbmcgui.WindowXML):
         if rows == old:
             return
         box = self.getControl(control)
+        if [r[0] for r in old] == [r[0] for r in rows]:
+            # Changed in place: emptying the list, even for a moment, loses an OK pressed just then
+            setattr(self, name, rows)
+            for i, (before, now) in enumerate(zip(old, rows)):
+                if before != now:
+                    item = box.getListItem(i)
+                    item.setLabel(now[1])
+                    item.setLabel2(now[2])
+            return
         at = old[box.getSelectedPosition()][0] if old else None
         setattr(self, name, rows)
         box.reset()
@@ -126,10 +167,10 @@ class Table(xbmcgui.WindowXML):
     def _draw_lobby(self):
         g, o = self.game, self.game.options
         people = list(g.players.values())
-        minutes = (g.rounds() + 1 + o["pictures"]) * (o["questions"] * (o["seconds"] * 0.5 + 8) + 14) / 60
         rows = [(START, "[B]Start the quiz[/B]", ""),
-                (LENGTH, "Length", "%s, about %d min" % (LENGTH_NAMES[o["length"]], round(minutes))),
+                (LENGTH, "Length", "%s, about %d min" % (LENGTH_NAMES[o["length"]], g.minutes())),
                 (EACH, "Questions a round", str(o["questions"])),
+                (SHOW, "Game-show rounds", ON[o["show"]]),
                 (TIME, "Time to answer", "%d seconds" % o["seconds"]),
                 (TEAMS, "Teams", "Red against Blue" if o["teams"] else "Off")]
         if o["teams"]:
@@ -137,7 +178,7 @@ class Table(xbmcgui.WindowXML):
         rows += [(SUBJECTS, "Categories", "%d of %d" % (len(o["categories"]), len(CATEGORIES))),
                  (PICTURES, "Picture round", ON[o["pictures"]]), (PLAYERS, "Players", str(len(people))),
                  (PIN, "Host PIN for phones", ""), (TUNES, "Music", o["music"].title()),
-                 (SOUNDS, "Sound effects", ON[o["sounds"]]), (CLOSE, "Close", "")]
+                 (SOUNDS, "Sound effects", ON[o["sounds"]]), (VOICE, "Morag's voice", ON[o["voice"]]), (CLOSE, "Close", "")]
         self._fill(MENU, rows, "menu")
         self._text(202, "%d player%s in" % (len(people), "" if len(people) == 1 else "s") if people else "Who's playing?")
         self._text(203, "Choose Start the quiz when everybody's here." if people else
@@ -147,7 +188,7 @@ class Table(xbmcgui.WindowXML):
             for base in (2100, 2120, 2140, 2160):
                 self._seen(base + i, bool(p))
             if p:
-                self._tint(2100 + i, TEAM_COLOURS[p["team"] if o["teams"] else ""])
+                self._tint(2100 + i, self._colour(p))
                 self._image(2120 + i, self._face(p))
                 self._text(2140 + i, p["name"])
                 self._text(2160 + i, p["level"].title())
@@ -156,20 +197,48 @@ class Table(xbmcgui.WindowXML):
 
     def _strip(self):
         g = self.game
-        self._text(601, "Round %d of %d:  %s%s" % (g.round + 1, len(g.plan), g.round_name(),
-                                                    ", double points" if g.double() else ""))
-        team, o = g.scores(), g.options
-        self._text(602, ("Question %d of %d" % (min(g.number + 1, o["questions"]), o["questions"]) if g.phase in ("question", "reveal") else "")
-                   + ("     Red %d   Blue %d" % (team["red"], team["blue"]) if team else ""))
+        self._text(601, "Round %d of %d:  [B]%s[/B]%s" % (g.round + 1, len(g.plan), g.round_name(),
+                                                           "   " + g.subject() if g.subject() else ""))
+        team, final = g.scores(), g.kind() == "final" and g.phase in ("question", "lock", "reveal")
+        what = {"bomb": "Tattie"}.get(g.kind(), "Question")
+        self._text(602, "" if final else (
+            "%s %d of %d" % (what, min(g.number + 1, g.count()), g.count()) if g.phase != "scores" else "")
+            + ("     Red %d   Blue %d" % (team["red"], team["blue"]) if team else ""))
+        if final:
+            for i in range(7):
+                on = i < g.count()
+                self._seen(6500 + i, on)
+                self._seen(6520 + i, on)
+                if on:
+                    self._tint(6500 + i, "FFFFB300" if i == g.number else "FF16A34A" if i < g.number else "FF1D3A8C")
+                    self._text(6520 + i, str(LADDER[i]))
+
+    def _draw_show(self):
+        self._look("happy")
+
+    def _draw_meet(self):
+        people = list(self.game.players.values())
+        for i in range(CARDS):
+            row = min(5, len(people[:CARDS]) - i // 5 * 5)  # each row in the middle
+            self.getControl(5100 + i).setPosition(960 - row * 162 + 22 + i % 5 * 325, 220 + i // 5 * 400)
+            p = people[i] if i < len(people) else None
+            for b in (5000, 5020, 5040, 5060):
+                self._seen(b + i, bool(p))
+            if p:
+                self._tint(5000 + i, self._colour(p))
+                self._image(5020 + i, self._face(p))
+                self._text(5040 + i, "[B]%s[/B]" % p["name"])
+                self._text(5060 + i, p["level"].title())
 
     def _draw_round(self):
         g = self.game
-        self._strip()
-        self._text(601, "")
-        self._text(602, "")
+        self._look("idle")
+        self._prop("banner", "")
         self._text(611, "Round %d of %d" % (g.round + 1, len(g.plan)))
-        self._text(612, g.round_name())
-        self._text(613, "Double points!" if g.double() else "%d questions" % g.options["questions"])
+        self._image(612, os.path.join(self.media, "title-%s.png" % g.kind()))
+        self._image(613, os.path.join(self.media, "icon-%s.png" % g.kind()))
+        self._tint(6000, KIND_COLOURS[g.kind()])
+        self._text(614, g.subject())
 
     def _draw_question(self):
         g, over = self.game, self.game.phase == "reveal"
@@ -184,27 +253,99 @@ class Table(xbmcgui.WindowXML):
             self._image(base + 2, picture)
             self._text(base + 3, "" if picture else q["ask"])
             self._text(base + 4, q["ask"] if picture else "")
-            for i, option in enumerate(q["options"]):
-                right = over and i == q["right"]
-                self._text(base + 20 + i, "[B]%s[/B]    %s" % ("ABCD"[i], option))
-                self._tint(base + 10 + i, RIGHT if right else "50" + COLOURS[i][2:] if over else COLOURS[i])
-                self._seen(base + 30 + i, right)
-        people = g.ranking()
+            for i in range(4):
+                if "order" in q and over:  # the tiles in their right places
+                    j = q["order"][i]
+                    note = "   [COLOR FFFFF3B0]%s[/COLOR]" % q["notes"][j] if q["notes"][j] else ""
+                    text, right = "[B]%d[/B]    %s%s" % (i + 1, q["options"][j], note), True
+                else:
+                    text, right = "[B]%s[/B]    %s" % ("ABCD"[i], q["options"][i]), over and i == q["right"]
+                self._text(base + 20 + i, text)
+                self._tint(base + 10 + i, RIGHT if right else "46" + COLOURS[i][2:] if over else COLOURS[i])
+                self._seen(base + 30 + i, right and "order" not in q)
+        self._podiums()
+        first = g.players.get(g.winner()) if over and g.kind() == "first" else None
+        if first:
+            self._text(640, "%s was first!  +%d" % (first["name"], g.answers[first["id"]]["points"]))
+        elif over and g.kind() == "steal" and g.players.get(g.winner()):
+            self._text(640, "%s was quickest!" % g.players[g.winner()]["name"])
+        self._prop("banner", "1" if over and g.kind() in ("first", "steal") and g.winner() else "")
+        if over:
+            self._look("happy" if any(a["right"] for a in g.answers.values()) else "shock")
+        else:
+            self._look("idle")
+        self._clock()
+        self._go("question%d" % n)
+
+    def _podiums(self):
+        g, over = self.game, self.game.phase == "reveal"
+        people = list(g.players.values())  # everybody keeps their own place
+        if len(people) > SLOTS:
+            people = g.ranking()
         for i in range(SLOTS):
             p = people[i] if i < len(people) else None
-            for b in (2200, 2220, 2240, 2260, 2280):
+            for b in (2200, 2220, 2240, 2260, 2280, 2290):
                 self._seen(b + i, bool(p))
             if not p:
                 continue
-            a = g.answers.get(p["id"])
-            self._tint(2200 + i, TEAM_COLOURS[p["team"] if g.options["teams"] else ""])
+            a, holds = g.answers.get(p["id"]), g.bomb and g.bomb["holder"] == p["id"]
+            self._tint(2200 + i, "FFFFB300" if holds else self._colour(p))
             self._image(2220 + i, self._face(p))
-            self._text(2240 + i, p["name"])
-            self._text(2260 + i, ("+%d" % a["points"] if a and a["right"] else "0") if over else
-                       "Answered" if a else str(p["points"]))
+            self._text(2240 + i, "[B]%s[/B]" % p["name"])
+            self._text(2260 + i, ("%+d" % a["points"] if a and a["points"] else "0") if over else str(p["points"]))
             self._image(2280 + i, os.path.join(self.media, "tick.png" if a and a["right"] else "cross.png") if over else "")
-        self._clock()
-        self._go("question%d" % n)
+            self._seen(2290 + i, bool(a) and not over)  # a light when they have answered
+
+    def _draw_bomb(self):
+        g = self.game
+        self._strip()
+        q = next(iter(g.now.values()))
+        holder = g.players.get(g.bomb["holder"])
+        self._text(641, "%s has it!" % holder["name"] if holder else "")
+        self._image(642, self._face(holder) if holder else "")
+        self._text(40003, q["ask"])
+        for i, option in enumerate(q["options"]):
+            self._text(40020 + i, "[B]%s[/B]    %s" % ("ABCD"[i], option))
+            wrong = g.bomb["last"] == i
+            self._tint(40010 + i, "FF55586A" if wrong else COLOURS[i])
+            self._seen(40030 + i, False)
+        self._look("shock" if g.bomb["last"] is not None else "idle")
+        self._podiums()
+
+    def _draw_boom(self):
+        g = self.game
+        p = g.players.get(g.victim)
+        self._look("shock")
+        self._image(660, self._face(p) if p else "")
+        self._text(661, "%s loses %d!" % (p["name"], g.took) if p and g.took else
+                   "%s has nothing to lose!" % p["name"] if p else "")
+
+    def _draw_steal(self):
+        g = self.game
+        self._strip()
+        self._look("happy")
+        thief, victims = g.players.get(g.thief), g.victims()
+        self._text(650, "%s, who are you going to rob?" % thief["name"] if thief else "")
+        for i in range(8):
+            p = victims[i] if i < len(victims) else None
+            for b in (6600, 6620, 6640, 6660):
+                self._seen(b + i, bool(p))
+            if p:
+                self._tint(6600 + i, self._colour(p))
+                self._image(6620 + i, self._face(p))
+                self._text(6640 + i, "[B]%s[/B]" % p["name"])
+                self._text(6660 + i, str(p["points"]))
+
+    def _draw_stolen(self):
+        g = self.game
+        self._strip()
+        thief, victim = g.players.get(g.thief), g.players.get(g.victim)
+        if thief and victim:
+            self._text(651, "%s robs %s!" % (thief["name"], victim["name"]))
+            for k, (p, sign) in enumerate(((victim, "-"), (thief, "+"))):
+                self._image(652 + k, self._face(p))
+                self._text(654 + k, p["name"])
+                self._text(656 + k, "%s%d" % (sign, g.took))
 
     def _rows(self, base, count, people):
         places = self.game.places()
@@ -213,23 +354,43 @@ class Table(xbmcgui.WindowXML):
             for b in range(base, base + 100, 20):
                 self._seen(b + i, bool(p))
             if p:
-                self._tint(base + i, TEAM_COLOURS[p["team"] if self.game.options["teams"] else ""])
+                self._tint(base + i, self._colour(p))
                 self._text(base + 20 + i, str(places[p["id"]]))
                 self._image(base + 40 + i, self._face(p))
                 self._text(base + 60 + i, p["name"])
                 self._text(base + 80 + i, str(p["points"]))
 
     def _draw_scores(self):
+        """Podiums as high as the points."""
         g = self.game
         self._strip()
-        team, people = g.scores(), g.ranking()
-        self._text(701, "Red %d   Blue %d   [COLOR FF9FB0CF](average a player)[/COLOR]" % (team["red"], team["blue"])
-                   if team else "How it stands")
-        self._rows(2300, ROWS, people)
-        self._text(702, "and %d more" % (len(people) - ROWS) if len(people) > ROWS else "")
+        self._look("idle")
+        team, people, places = g.scores(), g.ranking(), g.places()
+        self._text(701, "Red %d   Blue %d   (average a player)" % (team["red"], team["blue"]) if team else "How it stands")
+        most = max([p["points"] for p in people] + [1])
+        shown, floor = people[:PODIUMS], 990
+        left = (1560 if len(shown) > 6 else 1920) // 2 - len(shown) * 98
+        for i in range(PODIUMS):
+            p = shown[i] if i < len(shown) else None
+            self._seen(7100 + i, bool(p))
+            if not p:
+                continue
+            x, high = left + i * 196 + 8, 225 + int(290 * p["points"] / float(most))
+            for base, dx, y, h in ((7000, 0, floor - high, high), (7020, 25, floor - high - 128, 0), (7040, 0, floor - high + 34, 0),
+                                   (7060, 0, floor - 124, 0), (7080, 0, floor - 84, 0)):
+                self.getControl(base + i).setPosition(x + dx, y)
+                if h:
+                    self.getControl(base + i).setHeight(h)
+            self._tint(7000 + i, self._colour(p))
+            self._image(7020 + i, self._face(p))
+            self._text(7040 + i, ordinal(places[p["id"]]))
+            self._text(7060 + i, "[B]%s[/B]" % p["name"])
+            self._text(7080 + i, str(p["points"]))
+        self._text(702, "and %d more" % (len(people) - PODIUMS) if len(people) > PODIUMS else "")
 
     def _draw_end(self):
         g = self.game
+        self._look("happy")
         people, team, places = g.ranking(), g.scores(), g.places()
         first = [p for p in people if places[p["id"]] == 1]
         if team:
@@ -250,8 +411,9 @@ class Table(xbmcgui.WindowXML):
 
     def _clock(self):
         g = self.game
+        long = g.options["seconds"] + (MORE_TIME if g.kind() == "order" else 0)
         left = g.left() if g.phase == "question" else 0
-        width = max(1, int(1780 * left / g.options["seconds"]))
+        width = max(1, int(1780 * left / long))
         if width != self.bar:
             self.bar = width
             self.getControl(620).setWidth(width)
@@ -261,23 +423,89 @@ class Table(xbmcgui.WindowXML):
         elif left > 5:
             self.ticked = -1
 
+    def _burn(self):
+        """The tattie jumps and ticks faster and faster."""
+        g = self.game
+        if g.phase != "bomb" or g.paused:
+            return
+        heat = g.heat()
+        self._prop("heat", "3" if heat > 0.75 else "2" if heat > 0.45 else "1")
+        if time.time() - self.ticked > (0.2 if heat > 0.85 else 0.4 if heat > 0.6 else 0.7 if heat > 0.3 else 1):
+            self.ticked = time.time()
+            self._play("tick")
+
     def _play(self, name):
         if self.game.options["sounds"]:
-            xbmc.playSFX(os.path.join(self.path, "resources", "sounds", name + ".wav"), True)
+            self.noises.append(os.path.join(self.path, "resources", "sounds", name + ".wav"))
+
+    def _event(self, event):
+        if isinstance(event, tuple):  # ("say", file, seconds, words, wait)
+            self.saying.append((time.time() + event[4],) + event[1:4])
+        elif event == "end":
+            self._play("cheer")
+            self._play("applause")
+        else:
+            self._play(event)
+
+    def _talk(self):
+        """Morag speaks when it's her time, one thing after the other. Late remarks are left out."""
+        now = time.time()
+        if self.game.paused:
+            self.saying = []
+        if now >= self.quiet_at and self.quiet_at:
+            self.quiet_at = 0
+            self._prop("talk", "")
+            self._prop("say", "")
+        if self.saying and now >= self.saying[0][0] and not self.quiet_at:
+            due, name, seconds, words = self.saying.pop(0)
+            if now - due > 2.5:
+                return
+            if self.game.options["voice"]:
+                self.noises.append(os.path.join(self.path, "resources", "voice", name + ".wav"))
+            self._look("shock" if self.mood == "shock" else "idle")  # her eyes stay open while she talks
+            self._text(615, words)
+            self._text(616, words)
+            crowded = self.screen in SMALL and len(self.game.players) > 5 or self.screen in ("scores", "meet", "end")
+            self._prop("room", "" if crowded else "1")
+            self._prop("say", "1")
+            self._prop("talk", "1")
+            self.quiet_at = now + seconds + 0.15
 
     def _tunes(self):
         g = self.game
-        return {"lobby": ("lobby",), "end": ("winner",)}.get(g.phase) or (("final",) if g.double() else music.QUIZ)
+        return {"lobby": ("lobby",), "end": ("winner",), "show": ("show",), "meet": ("show",)}.get(g.phase) or {
+            "final": ("final",), "bomb": ("tattie",)}.get(g.kind(), music.QUIZ)
 
-    def follow(self, monitor, mixing, tunes):
-        """Moves the game along and shows it, until the window closes."""
+    def keep_time(self):
+        """Moves the game along. By itself, so that neither drawing nor sound can hold it up."""
+        while not self.stopping.wait(0.1):
+            try:
+                self.game.tick()
+            except Exception as exc:  # the quiz must go on
+                log("problem in the game: %r" % exc, xbmc.LOGERROR)
+                xbmc.sleep(500)
+
+    def listen(self, mixing, tunes):
+        """All the sound. Kodi can take its time over it, or get stuck, when the TV's sound isn't ready."""
+        while not self.stopping.wait(0.05):
+            try:
+                o = self.game.options
+                mixing.follow(o["sounds"] or o["voice"])
+                while self.noises:
+                    xbmc.playSFX(self.noises.popleft(), True)
+                tunes.follow(self._tunes(), o["music"], self.game.paused)
+            except Exception as exc:
+                log("problem with the sound: %r" % exc, xbmc.LOGERROR)
+                xbmc.sleep(500)
+
+    def follow(self, monitor):
+        """Shows the game, until the window closes."""
         kept, awake = 0, 0
         while not self.stopping.wait(0.1):
             if monitor.abortRequested():
                 self.leave()
                 return
             try:
-                self.game.tick()
                 if not self.ready:
                     continue
                 if self.game.version != kept:
@@ -288,16 +516,14 @@ class Table(xbmcgui.WindowXML):
                 self.draw()
                 if self.screen.startswith("question"):
                     self._clock()
-                mixing.follow(self.game.options["sounds"])
-                tunes.follow(self._tunes(), self.game.options["music"], self.game.paused)
+                self._burn()
                 while self.game.events:
-                    event = self.game.events.popleft()
-                    self._play({"round": "fanfare", "end": "cheer"}.get(event, event))
+                    self._event(self.game.events.popleft())
+                self._talk()
+                if self.screen and not self.busy:
+                    self._focus()
                 if time.time() - awake > 1:
                     awake = time.time()
-                    # OK can only pause and carry on while the button for it has the focus
-                    if self.game.phase not in ("lobby", "end") and not self.busy and self.getFocusId() != NOWHERE:
-                        self.setFocusId(NOWHERE)
                     xbmcgui.Window(10000).setProperty(RUNNING, str(awake))
             except RuntimeError as exc:
                 log("while drawing: %r" % exc, xbmc.LOGDEBUG)
@@ -351,6 +577,7 @@ class Table(xbmcgui.WindowXML):
         choice = xbmcgui.Dialog().contextmenu(["Carry on", "Skip this", "Finish this quiz now", "Close, and carry on later"])
         if choice == 1:
             g.skip()
+            self.saying = []
         elif choice == 2:
             g.finish()
         elif choice == 3:
@@ -373,8 +600,8 @@ class Table(xbmcgui.WindowXML):
             g.set_option("music", MUSIC[(MUSIC.index(o["music"]) + 1) % len(MUSIC)])
         elif what == TIME:
             g.set_option("seconds", SECONDS[(SECONDS.index(o["seconds"]) + 1) % len(SECONDS)])
-        elif what in (TEAMS, PICTURES, SOUNDS):
-            name = {TEAMS: "teams", PICTURES: "pictures", SOUNDS: "sounds"}[what]
+        elif what in (TEAMS, PICTURES, SOUNDS, SHOW, VOICE):
+            name = {TEAMS: "teams", PICTURES: "pictures", SOUNDS: "sounds", SHOW: "show", VOICE: "voice"}[what]
             g.set_option(name, not o[name])
         elif what == SHUFFLE:
             g.shuffle_teams()
@@ -411,7 +638,9 @@ def run():
     folder = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
     os.makedirs(folder, exist_ok=True)
     resources = os.path.join(path, "resources")
-    game = Game(Bank(resources, folder), folder)
+    with open(os.path.join(resources, "voice", "lines.json"), encoding="utf-8") as f:
+        script = json.load(f)
+    game = Game(Bank(resources, folder), folder, script=script)
     was = game.unfinished()
     if was:
         names = [p["name"] for p in was["players"].values()]
@@ -447,11 +676,14 @@ def run():
         table = Table("ClearTrivia.xml", path, "Default", "1080i", game=game, phones=phones, picture=picture,
                       address=phones.address(name or ip), path=path, note=lambda: game.note_down(phones.code, phones.hosts))
         log("open for phones on port %d" % phones.port)
-        follower = threading.Thread(target=table.follow, args=(monitor, mixing, tunes), daemon=True)
-        follower.start()
+        threads = [threading.Thread(target=what, args=args, daemon=True) for what, args in (
+            (table.follow, (monitor,)), (table.keep_time, ()), (table.listen, (mixing, tunes)))]
+        for t in threads:
+            t.start()
         table.doModal()
         table.stopping.set()
-        follower.join(3)
+        for t in threads:
+            t.join(3)
     finally:
         tunes.stop()
         phones.close()

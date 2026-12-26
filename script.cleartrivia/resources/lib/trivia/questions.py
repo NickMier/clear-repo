@@ -24,6 +24,9 @@ class Bank:
             for q_id, cat, level, ask, *options in self._read(name):
                 self.piles.setdefault((cat, level), {"own": [], "more": []})[kind].append(
                     {"id": q_id, "ask": ask, "options": options, "picture": ""})
+        self.orders = {}  # {level: [things to put in order]}
+        for q_id, level, ask, *things in self._read("order"):
+            self.orders.setdefault(level, []).append({"id": q_id, "ask": ask, "things": things})
         self.names = {}  # {(flag or shape, level): the countries}, to make wrong answers from
         for q_id, kind, level, ask, picture, *options in self._read("pictures"):
             self.piles.setdefault((PICTURES, level), {"own": [], "more": []})["own"].append(
@@ -61,6 +64,21 @@ class Bank:
         options = [right] + wrong
         random.shuffle(options)
         return {"id": q["id"], "ask": q["ask"], "options": options, "right": options.index(right), "picture": q["picture"]}
+
+    def pick_order(self, level):
+        """Four things to put in order. "order" holds the places in "options", first to last."""
+        pile = self.orders[level]
+        fresh = [q for q in pile if q["id"] not in self.asked]
+        if not fresh:
+            self.asked -= {q["id"] for q in pile}
+            fresh = pile
+        q = random.choice(fresh)
+        self.asked.add(q["id"])
+        mixed = list(range(4))
+        while mixed == [0, 1, 2, 3]:
+            random.shuffle(mixed)
+        return {"id": q["id"], "ask": q["ask"], "options": [q["things"][i][0] for i in mixed], "right": -1, "picture": "",
+                "notes": [q["things"][i][1] for i in mixed], "order": [mixed.index(i) for i in range(4)]}
 
     def save(self):
         try:

@@ -86,7 +86,7 @@ class Music:
         if LEVELS[self.level] is None or self.failed > 3:
             return None
         if not self._ours():
-            if time.time() - self.started > 5:
+            if time.time() - self.started > 3:
                 self.failed = 0 if time.time() - self.started > 30 else self.failed + 1
                 self._next()
             return None
