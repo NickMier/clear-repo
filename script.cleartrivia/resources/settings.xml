@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<settings version="1">
+	<section id="script.cleartrivia">
+		<category id="general" label="32000" help="">
+			<group id="1">
+				<setting id="port" type="integer" label="32001" help="">
+					<level>0</level>
+					<default>8790</default>
+					<constraints><minimum>1024</minimum><maximum>65000</maximum></constraints>
+					<control type="edit" format="integer"><heading>32001</heading></control>
+				</setting>
+				<setting id="name" type="string" label="32002" help="">
+					<level>0</level>
+					<default></default>
+					<constraints><allowempty>true</allowempty></constraints>
+					<control type="edit" format="string"><heading>32002</heading></control>
+				</setting>
+			</group>
+		</category>
+	</section>
+</settings>

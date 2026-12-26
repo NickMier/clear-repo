@@ -1,0 +1,16 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en_GB\n"
+
+msgctxt "#32000"
+msgid "General (used the next time ClearTrivia is opened)"
+msgstr ""
+
+msgctxt "#32001"
+msgid "Port for the phone page if 80 is taken"
+msgstr ""
+
+msgctxt "#32002"
+msgid "Name to show under the QR code instead of the address (set it up in your DNS)"
+msgstr ""

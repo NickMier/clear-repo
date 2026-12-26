@@ -346,4 +346,27 @@ Initial release.
         </assets>
     </extension>
 </addon>
+
+<addon id="script.cleartrivia" name="ClearTrivia" version="1.0.0" provider-name="Nick">
+    <requires>
+        <import addon="xbmc.python" version="3.0.1"/>
+        <import addon="script.module.pyqrcode" version="1.2.1"/>
+    </requires>
+    <extension point="xbmc.python.script" library="default.py">
+        <provides>game executable</provides>
+    </extension>
+    <extension point="xbmc.addon.metadata">
+        <summary lang="en_GB">Family quiz on the TV, answered on phones</summary>
+        <description lang="en_GB">A quiz for the whole family. Everybody scans the QR code on the TV and answers on their own phone. Each player picks easy, medium or hard and gets questions to match, so children and grown-ups can play against each other. Alone or in teams, with a picture round and a final for double points. No library or account needed, and the questions work without internet.</description>
+        <platform>all</platform>
+        <license>GPL-3.0-only (questions from the Open Trivia Database: CC-BY-SA-4.0)</license>
+        <source>https://github.com/NickMier/clear-repo</source>
+        <disclaimer lang="en_GB">Includes questions from the Open Trivia Database (https://opentdb.com), CC BY-SA 4.0. See resources/questions/CREDITS.txt.</disclaimer>
+        <news>ClearTrivia 1.0.0: first version.</news>
+        <assets>
+            <icon>resources/cleartrivia-icon.png</icon>
+            <fanart>resources/cleartrivia-fanart.jpg</fanart>
+        </assets>
+    </extension>
+</addon>
 </addons>

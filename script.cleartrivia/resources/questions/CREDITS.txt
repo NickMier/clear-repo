@@ -1,0 +1,14 @@
+otdb.json
+  Questions from the Open Trivia Database (https://opentdb.com) by its contributors and PIXELTAIL GAMES LLC,
+  licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+  Changed for ClearTrivia: a selection (multiple choice only; without questions that are unsuitable for a family,
+  mostly about the United States, out of date soon, or too long for the screen), sorted into ClearTrivia's own
+  categories. This file is shared under the same licence, CC BY-SA 4.0.
+
+own.json, pictures.json
+  Written for ClearTrivia.
+
+Pictures (resources/pictures)
+  flags:  flag-icons, Copyright (c) 2013 Panayiotis Lipiridis, MIT licence (https://github.com/lipis/flag-icons)
+  shapes: Natural Earth, public domain (https://www.naturalearthdata.com)
+  emoji:  Noto Color Emoji, Copyright Google LLC, SIL Open Font License 1.1 (https://openfontlicense.org)
