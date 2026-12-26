@@ -295,6 +295,9 @@ class Table(xbmcgui.WindowXML):
                     self._play({"round": "fanfare", "end": "cheer"}.get(event, event))
                 if time.time() - awake > 1:
                     awake = time.time()
+                    # OK can only pause and carry on while the button for it has the focus
+                    if self.game.phase not in ("lobby", "end") and not self.busy and self.getFocusId() != NOWHERE:
+                        self.setFocusId(NOWHERE)
                     xbmcgui.Window(10000).setProperty(RUNNING, str(awake))
             except RuntimeError as exc:
                 log("while drawing: %r" % exc, xbmc.LOGDEBUG)
@@ -319,8 +322,9 @@ class Table(xbmcgui.WindowXML):
     def onClick(self, control):
         if self.busy:
             return
-        if control == NOWHERE:  # has the focus during a game. Not in onAction, where the OK that chose Start arrives too
+        if self.game.phase not in ("lobby", "end"):  # OK during a game. Not in onAction, where the OK for Start arrives too
             self.game.pause()
+            return
         if control not in (MENU, END_MENU):
             return
         rows = self.menu if control == MENU else self.end_menu
