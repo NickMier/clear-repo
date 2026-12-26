@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addon id="service.clearlogs" name="ClearLogs" version="1.0.0" provider-name="Nick">
+    <requires>
+        <import addon="xbmc.python" version="3.0.1"/>
+    </requires>
+    <extension point="xbmc.service" library="service.py"/>
+    <extension point="xbmc.python.script" library="default.py">
+        <provides>executable</provides>
+    </extension>
+    <extension point="xbmc.addon.metadata">
+        <summary lang="en_GB">Collects the logs and crash reports from all your TVs</summary>
+        <description lang="en_GB">Each time Kodi starts, ClearLogs saves the log and any crash report from the last session to a shared folder, before Kodi replaces them. It takes logins and passwords out first, says which TV crashed, what was on and where Kodi failed, and warns if a player add-on is meant for another version of Kodi.</description>
+        <platform>all</platform>
+        <license>GPL-3.0-only</license>
+        <source>https://github.com/NickMier/clear-repo</source>
+        <news>ClearLogs 1.0.0: first version.</news>
+        <assets>
+            <icon>resources/clearlogs-icon.png</icon>
+            <fanart>resources/clearlogs-fanart.jpg</fanart>
+        </assets>
+    </extension>
+</addon>
