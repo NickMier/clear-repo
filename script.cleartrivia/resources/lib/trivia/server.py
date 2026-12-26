@@ -14,7 +14,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from .game import LARGEST_PHOTO, GameError, EACH
+from .game import LARGEST_PHOTO, GameError
 from .questions import CATEGORIES
 
 LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # none that look alike
@@ -99,7 +99,7 @@ class Server:
                 "v": g.version, "phase": g.phase, "paused": g.paused, "left": round(g.left(), 2), "host": host,
                 "seconds": g.options["seconds"], "teams": g.options["teams"], "scores": g.scores(),
                 "round": {"n": g.round + 1, "of": len(g.plan), "name": g.round_name(), "double": g.double(),
-                          "q": min(g.number + 1, EACH), "each": EACH} if g.plan else None,
+                          "q": min(g.number + 1, g.options["questions"]), "each": g.options["questions"]} if g.plan else None,
                 "players": [{"id": p["id"], "name": p["name"], "face": p["face"], "team": p["team"], "level": p["level"],
                              "points": p["points"], "place": places[p["id"]], "in": p["id"] in g.answers}
                             for p in g.ranking()],

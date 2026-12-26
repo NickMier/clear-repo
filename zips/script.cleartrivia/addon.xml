@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="script.cleartrivia" name="ClearTrivia" version="1.0.0" provider-name="Nick">
+<addon id="script.cleartrivia" name="ClearTrivia" version="1.1.0" provider-name="Nick">
     <requires>
         <import addon="xbmc.python" version="3.0.1"/>
         <import addon="script.module.pyqrcode" version="1.2.1"/>
@@ -14,7 +14,7 @@
         <license>GPL-3.0-only (questions from the Open Trivia Database: CC-BY-SA-4.0)</license>
         <source>https://github.com/NickMier/clear-repo</source>
         <disclaimer lang="en_GB">Includes questions from the Open Trivia Database (https://opentdb.com), CC BY-SA 4.0. See resources/questions/CREDITS.txt.</disclaimer>
-        <news>ClearTrivia 1.0.0: first version.</news>
+        <news>ClearTrivia 1.1.0: background music, with its own volume (off, quiet, normal, loud). Longer quizzes: play every category, and 5, 8 or 10 questions a round. Categories that haven't come up for a while go first. Shows the name cleartrivia instead of the address. ClearTrivia 1.0.0: first version.</news>
         <assets>
             <icon>resources/cleartrivia-icon.png</icon>
             <fanart>resources/cleartrivia-fanart.jpg</fanart>

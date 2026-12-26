@@ -96,6 +96,7 @@ const store={get(k){try{return localStorage.getItem("ct-"+k)||mem[k]||""}catch(e
 let device=store.get("device");
 if(!/^[\w-]{16,64}$/.test(device)){device=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");store.set("device",device)}
 const PICS={star:"⭐",rock:"🤘",queen:"👑",cool:"😎",cat:"🐱",dog:"🐶",unicorn:"🦄",alien:"👽",robot:"🤖",ghost:"👻",fox:"🦊",santa:"🎅"};
+const MUSIC=[["off","Off"],["quiet","Quiet"],["normal","Normal"],["loud","Loud"]];
 const LEVELS={easy:["Easy","Great for kids"],medium:["Medium","A fair fight"],hard:["Hard","For know-it-alls"]};
 let code=(location.hash.slice(1)||store.get("code")).toUpperCase(),token=store.get("token");
 let face=PICS[store.get("face")]?store.get("face"):Object.keys(PICS)[Math.floor(Math.random()*12)],level=LEVELS[store.get("level")]?store.get("level"):"",side="";
@@ -221,17 +222,17 @@ $("pinForm").onsubmit=async e=>{e.preventDefault();try{token=(await call("host/l
 function host(){
   const s=state,o=s.options;$("pinForm").hidden=s.host;$("hostBox").hidden=!s.host||!o;if(!s.host||!o)return;
   const idle=s.phase==="lobby"||s.phase==="end",out=[],set=(name,value)=>hostDo("option",{name,value});
-  const pick=(title,name,list)=>[el("h3",{},title),el("div",{class:"three"},...list.map(([v,t])=>btn(t,()=>set(name,v),o[name]===v?"on":"",{"aria-pressed":o[name]===v})))];
+  const pick=(title,name,list,cls="three")=>[el("h3",{},title),el("div",{class:cls},...list.map(([v,t])=>btn(t,()=>set(name,v),o[name]===v?"on":"",{"aria-pressed":o[name]===v})))];
   const flip=(title,name)=>{const i=el("input",{type:"checkbox",checked:o[name]});i.onchange=()=>set(name,i.checked);return el("label",{class:"sw"},title,i)};
   if(idle){
     out.push(el("h2",{},s.phase==="end"?"Another quiz?":"Ready?"),btn(s.phase==="end"?"Play again":"Start the quiz",()=>{hosting=false;shape="";hostDo("start")},"main",{style:"width:100%"}));
-    out.push(...pick("Length","length",[["quick","Quick"],["normal","Normal"],["long","Long"]]),...pick("Time to answer","seconds",[[15,"15 s"],[20,"20 s"],[30,"30 s"]]),el("div",{style:"height:10px"}),flip("Red against Blue","teams"));
+    out.push(...pick("Length","length",[["quick","Quick"],["normal","Normal"],["long","Long"],["all","Every category"]],"two"),...pick("Questions a round","questions",[[5,"5"],[8,"8"],[10,"10"]]),...pick("Time to answer","seconds",[[15,"15 s"],[20,"20 s"],[30,"30 s"]]),el("div",{style:"height:10px"}),flip("Red against Blue","teams"));
     if(o.teams)out.push(btn("Shuffle the teams",()=>hostDo("shuffle"),"",{style:"width:100%;margin-top:10px"}));
-    out.push(flip("Picture round","pictures"),flip("Sounds","sounds"));
+    out.push(flip("Picture round","pictures"),flip("Sound effects","sounds"),...pick("Music","music",MUSIC,"two"));
     if(cats)out.push(el("h3",{},"Categories"),el("div",{class:"chips"},...Object.entries(cats).map(([k,n])=>{const on=o.categories.includes(k);return btn((on?"✓ ":"")+n,()=>set("categories",on?o.categories.filter(c=>c!==k):[...o.categories,k]),on?"on":"",{"aria-pressed":on})})))}
   else{
     const end=btn("Finish this quiz now",()=>{if(end.dataset.sure)hostDo("finish");else{end.dataset.sure=1;end.textContent="Tap again to finish"}});
-    out.push(el("h2",{},"Round "+s.round.n+" of "+s.round.of),el("div",{class:"two"},btn(s.paused?"Carry on":"Pause",()=>hostDo("pause"),"main"),btn("Skip this",()=>hostDo("skip"))),el("div",{style:"height:8px"}),end,flip("Sounds","sounds"))}
+    out.push(el("h2",{},"Round "+s.round.n+" of "+s.round.of),el("div",{class:"two"},btn(s.paused?"Carry on":"Pause",()=>hostDo("pause"),"main"),btn("Skip this",()=>hostDo("skip"))),el("div",{style:"height:8px"}),end,flip("Sound effects","sounds"),...pick("Music","music",MUSIC,"two"))}
   if(s.players.length)out.push(el("h3",{},"Players"),...s.players.map(p=>{const b=btn("Remove",()=>{if(b.dataset.sure)hostDo("send_away",{id:p.id});else{b.dataset.sure=1;b.textContent="Sure?"}},"",{"aria-label":"Remove "+p.name});return el("div",{class:"row"},el("span",{},PICS[p.face]),el("span",{class:"w"},p.name),b)}));
   $("hostBox").replaceChildren(...out)}
 begin();

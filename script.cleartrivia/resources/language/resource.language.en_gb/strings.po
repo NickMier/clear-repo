@@ -12,5 +12,5 @@ msgid "Port for the phone page if 80 is taken"
 msgstr ""
 
 msgctxt "#32002"
-msgid "Name to show under the QR code instead of the address (set it up in your DNS)"
+msgid "Name shown under the QR code (set it up in your DNS; empty: the address)"
 msgstr ""

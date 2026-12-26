@@ -10,8 +10,8 @@ import xbmcaddon
 import xbmcgui
 import xbmcvfs
 
-from . import qr, server, sounds
-from .game import EACH, LENGTHS, SECONDS, Game, GameError
+from . import music, qr, server, sounds
+from .game import LENGTHS, MUSIC, QUESTIONS, SECONDS, Game, GameError
 from .questions import CATEGORIES, LEVELS, Bank
 
 ADDON_ID, TITLE = "script.cleartrivia", "ClearTrivia"
@@ -19,8 +19,8 @@ RUNNING = "cleartrivia.running"
 BACK = (9, 10, 92, 110, 216)
 PLAY = (12, 68, 79, 229)
 MENU, END_MENU, NOWHERE = 100, 900, 30
-START, LENGTH, TIME, TEAMS, SHUFFLE, SUBJECTS, PICTURES, PLAYERS, PIN, SOUNDS, CLOSE, AGAIN, LOBBY = range(13)
-LENGTH_NAMES = {"quick": "Quick", "normal": "Normal", "long": "Long"}
+START, LENGTH, TIME, TEAMS, SHUFFLE, SUBJECTS, PICTURES, PLAYERS, PIN, SOUNDS, CLOSE, AGAIN, LOBBY, EACH, TUNES = range(15)
+LENGTH_NAMES = {"quick": "Quick", "normal": "Normal", "long": "Long", "all": "Every category"}
 ON = {True: "On", False: "Off"}
 COLOURS = ("FFD9434A", "FF2F74E0", "FFC7760A", "FF8A4FE0")
 TEAM_COLOURS = {"red": "FF7A2A3A", "blue": "FF254C94", "": "FF1C2447"}
@@ -126,17 +126,19 @@ class Table(xbmcgui.WindowXML):
     def _draw_lobby(self):
         g, o = self.game, self.game.options
         people = list(g.players.values())
-        minutes = (LENGTHS[o["length"]] + 2) * (EACH * (o["seconds"] * 0.6 + 8) + 14) / 60
+        minutes = (g.rounds() + 1 + o["pictures"]) * (o["questions"] * (o["seconds"] * 0.5 + 8) + 14) / 60
         rows = [(START, "[B]Start the quiz[/B]", ""),
                 (LENGTH, "Length", "%s, about %d min" % (LENGTH_NAMES[o["length"]], round(minutes))),
+                (EACH, "Questions a round", str(o["questions"])),
                 (TIME, "Time to answer", "%d seconds" % o["seconds"]),
                 (TEAMS, "Teams", "Red against Blue" if o["teams"] else "Off")]
         if o["teams"]:
             rows.append((SHUFFLE, "Shuffle the teams", ""))
         rows += [(SUBJECTS, "Categories", "%d of %d" % (len(o["categories"]), len(CATEGORIES))),
                  (PICTURES, "Picture round", ON[o["pictures"]]), (PLAYERS, "Players", str(len(people))),
-                 (PIN, "Host PIN for phones", ""), (SOUNDS, "Sounds", ON[o["sounds"]])]
-        self._fill(MENU, rows + ([] if o["teams"] else [(CLOSE, "Close", "")]), "menu")
+                 (PIN, "Host PIN for phones", ""), (TUNES, "Music", o["music"].title()),
+                 (SOUNDS, "Sound effects", ON[o["sounds"]]), (CLOSE, "Close", "")]
+        self._fill(MENU, rows, "menu")
         self._text(202, "%d player%s in" % (len(people), "" if len(people) == 1 else "s") if people else "Who's playing?")
         self._text(203, "Choose Start the quiz when everybody's here." if people else
                    "Scan the code with your phone to join.")
@@ -156,8 +158,8 @@ class Table(xbmcgui.WindowXML):
         g = self.game
         self._text(601, "Round %d of %d:  %s%s" % (g.round + 1, len(g.plan), g.round_name(),
                                                     ", double points" if g.double() else ""))
-        team = g.scores()
-        self._text(602, ("Question %d of %d" % (min(g.number + 1, EACH), EACH) if g.phase in ("question", "reveal") else "")
+        team, o = g.scores(), g.options
+        self._text(602, ("Question %d of %d" % (min(g.number + 1, o["questions"]), o["questions"]) if g.phase in ("question", "reveal") else "")
                    + ("     Red %d   Blue %d" % (team["red"], team["blue"]) if team else ""))
 
     def _draw_round(self):
@@ -167,7 +169,7 @@ class Table(xbmcgui.WindowXML):
         self._text(602, "")
         self._text(611, "Round %d of %d" % (g.round + 1, len(g.plan)))
         self._text(612, g.round_name())
-        self._text(613, "Double points!" if g.double() else "%d questions" % EACH)
+        self._text(613, "Double points!" if g.double() else "%d questions" % g.options["questions"])
 
     def _draw_question(self):
         g, over = self.game, self.game.phase == "reveal"
@@ -263,7 +265,11 @@ class Table(xbmcgui.WindowXML):
         if self.game.options["sounds"]:
             xbmc.playSFX(os.path.join(self.path, "resources", "sounds", name + ".wav"), True)
 
-    def follow(self, monitor, mixing):
+    def _tunes(self):
+        g = self.game
+        return {"lobby": ("lobby",), "end": ("winner",)}.get(g.phase) or (("final",) if g.double() else music.QUIZ)
+
+    def follow(self, monitor, mixing, tunes):
         """Moves the game along and shows it, until the window closes."""
         kept, awake = 0, 0
         while not self.stopping.wait(0.1):
@@ -283,6 +289,7 @@ class Table(xbmcgui.WindowXML):
                 if self.screen.startswith("question"):
                     self._clock()
                 mixing.follow(self.game.options["sounds"])
+                tunes.follow(self._tunes(), self.game.options["music"], self.game.paused)
                 while self.game.events:
                     event = self.game.events.popleft()
                     self._play({"round": "fanfare", "end": "cheer"}.get(event, event))
@@ -356,6 +363,10 @@ class Table(xbmcgui.WindowXML):
         elif what == LENGTH:
             names = list(LENGTHS)
             g.set_option("length", names[(names.index(o["length"]) + 1) % len(names)])
+        elif what == EACH:
+            g.set_option("questions", QUESTIONS[(QUESTIONS.index(o["questions"]) + 1) % len(QUESTIONS)])
+        elif what == TUNES:
+            g.set_option("music", MUSIC[(MUSIC.index(o["music"]) + 1) % len(MUSIC)])
         elif what == TIME:
             g.set_option("seconds", SECONDS[(SECONDS.index(o["seconds"]) + 1) % len(SECONDS)])
         elif what in (TEAMS, PICTURES, SOUNDS):
@@ -421,6 +432,7 @@ def run():
         xbmcgui.Dialog().ok(TITLE, "The page for phones couldn't start. Try another port in the settings.")
         return
     monitor, mixing = xbmc.Monitor(), sounds.Mixing(folder)
+    tunes = music.Music(os.path.join(resources, "music"), folder)
     xbmc.executebuiltin("InhibitScreensaver(true)")  # nobody touches the remote during a quiz
     xbmc.executebuiltin("InhibitIdleShutdown(true)")
     try:
@@ -431,12 +443,13 @@ def run():
         table = Table("ClearTrivia.xml", path, "Default", "1080i", game=game, phones=phones, picture=picture,
                       address=phones.address(name or ip), path=path, note=lambda: game.note_down(phones.code, phones.hosts))
         log("open for phones on port %d" % phones.port)
-        follower = threading.Thread(target=table.follow, args=(monitor, mixing), daemon=True)
+        follower = threading.Thread(target=table.follow, args=(monitor, mixing, tunes), daemon=True)
         follower.start()
         table.doModal()
         table.stopping.set()
         follower.join(3)
     finally:
+        tunes.stop()
         phones.close()
         game.note_down(phones.code, phones.hosts)
         mixing.put_back(monitor.abortRequested())

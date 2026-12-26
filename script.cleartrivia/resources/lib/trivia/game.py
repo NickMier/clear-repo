@@ -16,8 +16,10 @@ from .questions import CATEGORIES, LEVELS, PICTURES, USUAL
 FACES = ("star", "rock", "queen", "cool", "cat", "dog", "unicorn", "alien", "robot", "ghost", "fox", "santa")
 TEAMS = ("red", "blue")
 MAX_PLAYERS = 40
-EACH = 5  # questions a round
-LENGTHS = {"quick": 1, "normal": 3, "long": 5}  # rounds of questions, before the picture round and the final
+QUESTIONS = (5, 8, 10)  # a round
+LENGTHS = {"quick": 1, "normal": 3, "long": 5, "all": 0}  # category rounds, before the picture round and the final.
+# 0: every category that is ticked
+MUSIC = ("off", "quiet", "normal", "loud")
 SECONDS = (15, 20, 30)
 HEAD_START = {"easy": 5, "medium": 3, "hard": 3}  # seconds to read before points start to drop
 FULL, LEAST = 1000, 500  # points for a right answer: straight away, at the last moment
@@ -73,7 +75,7 @@ class Game:
         self.players = {}
         self.photo_folder = os.path.join(folder, "cleartrivia-selfies")
         self.pin = "%04d" % secrets.randbelow(10000)
-        self.options = {"length": "normal", "seconds": 20, "teams": False, "pictures": True, "sounds": True,
+        self.options = {"length": "normal", "questions": 5, "seconds": 20, "music": "normal", "teams": False, "pictures": True, "sounds": True,
                         "categories": list(USUAL)}
         try:
             with open(os.path.join(folder, "options.json"), encoding="utf-8") as f:
@@ -82,6 +84,11 @@ class Game:
         except (OSError, ValueError, AttributeError, GameError):
             pass
         self.closed = False
+        try:  # the categories as they came up, over all evenings, so that the ones that didn't come first next time
+            with open(os.path.join(folder, "played.json"), encoding="utf-8") as f:
+                self.played = [c for c in json.load(f) if c in CATEGORIES]
+        except (OSError, ValueError, TypeError):
+            self.played = []
         self._clear()
 
     def _clear(self):
@@ -196,7 +203,8 @@ class Game:
 
     # -- options -----------------------------------------------------------
     def _option(self, name, value):
-        if name == "length" and value in LENGTHS or name == "seconds" and value in SECONDS:
+        if name == "length" and value in LENGTHS or name == "seconds" and value in SECONDS or (
+                name == "questions" and value in QUESTIONS) or name == "music" and value in MUSIC:
             pass
         elif name in ("teams", "pictures", "sounds"):
             value = value is True
@@ -210,7 +218,7 @@ class Game:
 
     def set_option(self, name, value):
         with self.lock:
-            if name != "sounds" and self.phase not in ("lobby", "end"):
+            if name not in ("sounds", "music") and self.phase not in ("lobby", "end"):
                 raise GameError("Finish this game first, then change that.")
             self._option(name, value)
             if name == "teams" and self.options["teams"]:
@@ -234,15 +242,33 @@ class Game:
             for p in self.players.values():
                 p["points"] = p["right"] = 0
             self._clear()
-            names, count = [], LENGTHS[self.options["length"]] + (0 if self.options["pictures"] else 1)
-            while len(names) < count:
-                some = list(self.options["categories"])
-                random.shuffle(some)
-                if len(some) > 1 and names and some[0] == names[-1]:
-                    some.append(some.pop(0))
-                names += some
-            self.plan = names[:count] + ([PICTURES] if self.options["pictures"] else []) + ["final"]
+            self.plan = self._categories(self.rounds()) + ([PICTURES] if self.options["pictures"] else []) + ["final"]
             self._go("round")
+
+    def rounds(self):
+        """How many category rounds a game has."""
+        count = LENGTHS[self.options["length"]]
+        return count + (0 if self.options["pictures"] else 1) if count else len(self.options["categories"])
+
+    def _categories(self, count):
+        """The ones that haven't come up for longest, in any order. None twice before all have been."""
+        names = []
+        while len(names) < count:
+            some = list(self.options["categories"])
+            random.shuffle(some)
+            some.sort(key=lambda c: self.played.index(c) if c in self.played else -1)
+            some = some[:count - len(names)]
+            self.played = [c for c in self.played if c not in some] + some
+            random.shuffle(some)
+            if len(some) > 1 and names and some[0] == names[-1]:
+                some.append(some.pop(0))
+            names += some
+        try:
+            with open(os.path.join(self.folder, "played.json"), "w", encoding="utf-8") as f:
+                json.dump(self.played, f)
+        except OSError:
+            pass
+        return names
 
     def pause(self, on=None):
         with self.lock:
@@ -319,7 +345,7 @@ class Game:
 
     def _after_question(self):
         self.number += 1
-        if self.number < EACH:
+        if self.number < self.options["questions"]:
             self._ask()
         elif self.round + 1 < len(self.plan):
             self._go("scores")
@@ -453,7 +479,7 @@ class Game:
             self.players = {i: dict(p, seen=self.clock(), photo=p["photo"] if os.path.exists(p["photo"]) else "")
                             for i, p in was["players"].items()}
             self.plan, self.round, self.number = was["plan"], was["round"], was["number"]
-            if self.number >= EACH:
+            if self.number >= self.options["questions"]:
                 if self.round + 1 >= len(self.plan):
                     return self._go("end")
                 self.round, self.number = self.round + 1, 0

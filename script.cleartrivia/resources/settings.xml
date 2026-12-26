@@ -11,7 +11,7 @@
 				</setting>
 				<setting id="name" type="string" label="32002" help="">
 					<level>0</level>
-					<default></default>
+					<default>cleartrivia</default>
 					<constraints><allowempty>true</allowempty></constraints>
 					<control type="edit" format="string"><heading>32002</heading></control>
 				</setting>
