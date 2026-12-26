@@ -2626,8 +2626,16 @@ def _watch_live_health(name, reconnect=True):
                 xbmcgui.Dialog().notification("ClearIPTV", f"{name} isn't responding right now", xbmcgui.NOTIFICATION_WARNING, 4000)
             return
         _log(f"Stream health: {reason} on {name}, reconnecting (attempt {attempt})")
-        monitor.waitForAbort(1)
-        if player.user_stopped:
+        # Never start a channel again while it is being stopped, or once
+        # something else is on: Kodi reports a stop only after it is done.
+        if monitor.waitForAbort(1) or player.user_stopped:
+            return
+        try:
+            on_now = player.getPlayingFile() if player.isPlaying() else ""
+        except Exception:
+            on_now = ""
+        if on_now != (playing_file if reason == "picture frozen" else ""):
+            _log(f"Stream health: {name} was stopped or changed, not reconnecting")
             return
         sep = "&" if "?" in replay else "?"
         xbmc.executebuiltin(f"PlayMedia({replay}{sep}rc={attempt})")

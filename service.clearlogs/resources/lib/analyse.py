@@ -71,6 +71,8 @@ def crash_signal(report):
 
 def reason(frames, report, never_finished):
     joined = " ".join(frames)
+    if frames and frames[0].startswith(("av_log", "av_vlog")):
+        return "a player add-on that Kodi had already unloaded, most likely FFmpeg Direct (ClearIPTV 1.4.4 prevents this)"
     if "DriveRenderLoop" in joined:
         if never_finished:
             return "Kodi was still drawing from a video player that had broken off (Kodi bug 31334)"

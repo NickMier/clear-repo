@@ -6,6 +6,8 @@ Python error, Kodi just closes. So the background service writes a note as
 a live channel starts opening and removes it once the picture is up (or
 playback stops). If Kodi starts and the note is still there, Kodi died
 while opening that channel: from then on it plays without pause/rewind.
+The same goes for the first seconds after a channel is stopped, when Kodi
+can crash while it clears the player away.
 If it happens on 3 different channels, pause/rewind is switched off.
 """
 import json
@@ -80,7 +82,21 @@ def blocked(url, data=None):
 def mark_opening(url, name=""):
     data = load()
     data["pending"] = {"key": channel_key(url), "name": name, "at": time.time()}
+    data.pop("stopping", None)  # Kodi got through that stop
     save(data)
+
+
+def mark_stopping(url, name=""):
+    data = load()
+    data.pop("pending", None)
+    data["stopping"] = {"key": channel_key(url), "name": name, "at": time.time()}
+    save(data)
+
+
+def clear_stopping():
+    data = load()
+    if data.pop("stopping", None) is not None:
+        save(data)
 
 
 def clear_opening():
@@ -91,21 +107,24 @@ def clear_opening():
 
 def check_after_start():
     """Run once when Kodi (and the service) starts. Returns
-    (crashed_channel_name, pause_switched_off) or (None, False)."""
+    (crashed_channel_name, pause_switched_off, was_stopping) or
+    (None, False, False)."""
     data = load()
-    pending = data.pop("pending", None)
+    opening, stopping = data.pop("pending", None), data.pop("stopping", None)
+    pending = opening or stopping
     if not pending or not pending.get("key"):
-        return None, False
+        return None, False, False
     blocked_map = data.setdefault("blocked", {})
     blocked_map[pending["key"]] = {"name": pending.get("name", ""), "at": time.time()}
     off = len(blocked_map) >= MAX_CHANNELS
     save(data)
-    return pending.get("name") or pending["key"], off
+    return pending.get("name") or pending["key"], off, not opening
 
 
 def reset():
     data = load()
     data.pop("blocked", None)
     data.pop("pending", None)
+    data.pop("stopping", None)
     data.pop("all_off", None)
     save(data)

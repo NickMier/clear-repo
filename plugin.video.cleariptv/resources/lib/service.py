@@ -3,6 +3,7 @@
 
 - Optionally starts the last watched channel when Kodi starts.
 - Keeps watched status in step with other devices (if sharing is on).
+- Keeps FFmpeg Direct loaded, because Kodi can crash after unloading it.
 - Spots channels that crash Kodi's FFmpeg Direct player (pause/rewind) and
   plays those without pause from then on.
 - Channel up / down buttons change channel while watching live TV.
@@ -17,12 +18,14 @@ import xbmcaddon
 import xbmcgui
 import xbmcvfs
 
+import keep_player
 import reminders
 import timeshift_guard
 import watched_sync
 
 ADDON_ID = "plugin.video.cleariptv"
 WATCHED_SYNC_EVERY = 300  # seconds
+STOP_WATCH = 10  # seconds after a stop in which a crash is blamed on it
 
 
 def _last_channels(addon):
@@ -61,11 +64,27 @@ def _timeshift_on():
     return bool(xbmc.getCondVisibility("System.AddonIsEnabled(inputstream.ffmpegdirect)"))
 
 
+def _keep_player():
+    try:
+        if keep_player.keep():
+            xbmc.log("[ClearIPTV] FFmpeg Direct stays loaded, so that stopping can't crash Kodi", xbmc.LOGINFO)
+    except Exception as e:
+        xbmc.log(f"[ClearIPTV] Couldn't keep FFmpeg Direct loaded: {e}", xbmc.LOGWARNING)
+
+
 class GuardPlayer(xbmc.Player):
     """Notes a live channel while it opens; clears the note once the
-    picture is up or playback stops."""
+    picture is up. Notes it again when it stops, until Kodi has survived the
+    next few seconds."""
+
+    def __init__(self):
+        super().__init__()
+        self.live = None  # (address, name) while playing with pause/rewind
+        self.stopped_at = 0
 
     def onPlayBackStarted(self):
+        _keep_player()  # Kodi's own TV guide uses the same player
+        self.live = None
         try:
             url = self.getPlayingFile()
         except RuntimeError:
@@ -76,31 +95,49 @@ class GuardPlayer(xbmc.Player):
             return
         name = xbmcgui.Window(10000).getProperty("cleariptv.opening_name")
         timeshift_guard.mark_opening(url, name)
+        self.stopped_at = 0
+        self.live = (url, name)
 
     def onAVStarted(self):
         timeshift_guard.clear_opening()
 
+    def _over(self):
+        _keep_player()  # a channel stopped while opening
+        if self.live:
+            timeshift_guard.mark_stopping(*self.live)
+            self.live, self.stopped_at = None, time.monotonic()
+        else:
+            timeshift_guard.clear_opening()
+
     def onPlayBackStopped(self):
-        timeshift_guard.clear_opening()
+        self._over()
 
     def onPlayBackEnded(self):
-        timeshift_guard.clear_opening()
+        self._over()
 
     def onPlayBackError(self):
-        timeshift_guard.clear_opening()
+        self._over()
+
+    def settle(self, now=False):
+        """Kodi came through the stop: forget the note."""
+        if self.stopped_at and (now or time.monotonic() - self.stopped_at >= STOP_WATCH):
+            self.stopped_at = 0
+            timeshift_guard.clear_stopping()
 
 
 def _check_last_crash():
-    name, switched_off = timeshift_guard.check_after_start()
+    name, switched_off, stopping = timeshift_guard.check_after_start()
     if not name:
         return
     addon = xbmcaddon.Addon(ADDON_ID)
-    xbmc.log(f"[ClearIPTV] Kodi closed while opening '{name}' with pause/rewind; that channel now plays without it", xbmc.LOGWARNING)
+    xbmc.log(f"[ClearIPTV] Kodi closed {'just after stopping' if stopping else 'while opening'} '{name}' with pause/rewind; that channel now plays without it", xbmc.LOGWARNING)
     if switched_off:
         data = timeshift_guard.load()
         data["all_off"] = True  # this TV only: the shared setting is left alone
         timeshift_guard.save(data)
         msg = "Pause and rewind switched off: Kodi's FFmpeg Direct player kept crashing on this box"
+    elif stopping:
+        msg = f"Kodi closed just after you stopped {name}. It will now play without pause/rewind."
     else:
         msg = f"{name} closed Kodi when paused TV was on. It will now play without pause/rewind."
     xbmcgui.Dialog().notification("ClearIPTV", msg, addon.getAddonInfo("icon"), 10000)
@@ -215,10 +252,15 @@ def run():
         _apply_keymap()
     except Exception as e:
         xbmc.log(f"[ClearIPTV] Keymap error: {e}", xbmc.LOGWARNING)
-    player = GuardPlayer()  # noqa: F841 - keeps the callbacks alive
+    player = GuardPlayer()
     _autoplay(monitor)
     tick, last_sync, last_shared, last_setup = 20, time.time(), 0, time.time() - 270
-    while not monitor.waitForAbort(tick):
+    next_tick = time.monotonic() + tick
+    while not monitor.waitForAbort(2):
+        player.settle()
+        if time.monotonic() < next_tick:
+            continue
+        next_tick = time.monotonic() + tick
         now = time.time()
         try:
             _check_reminders(with_shared=now - last_shared > 300)
@@ -240,6 +282,7 @@ def run():
                 watched_sync.sync(xbmcaddon.Addon(ADDON_ID))
             except Exception as e:
                 xbmc.log(f"[ClearIPTV] Service watched sync error: {e}", xbmc.LOGWARNING)
+    player.settle(now=True)  # Kodi is closing normally, not crashing
 
 
 if __name__ == "__main__":

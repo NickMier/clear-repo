@@ -160,7 +160,7 @@
   </extension>
 </addon>
 
-<addon id="plugin.video.cleariptv" name="ClearIPTV" version="1.4.3" provider-name="Nick (based on XStream Player by Pesicp)">
+<addon id="plugin.video.cleariptv" name="ClearIPTV" version="1.4.4" provider-name="Nick (based on XStream Player by Pesicp)">
     <requires>
         <import addon="xbmc.python" version="3.0.1"/>
         <import addon="script.module.requests" version="2.22.0"/>
@@ -370,7 +370,7 @@ Initial release.
     </extension>
 </addon>
 
-<addon id="service.clearlogs" name="ClearLogs" version="1.0.0" provider-name="Nick">
+<addon id="service.clearlogs" name="ClearLogs" version="1.0.1" provider-name="Nick">
     <requires>
         <import addon="xbmc.python" version="3.0.1"/>
     </requires>
@@ -384,7 +384,7 @@ Initial release.
         <platform>all</platform>
         <license>GPL-3.0-only</license>
         <source>https://github.com/NickMier/clear-repo</source>
-        <news>ClearLogs 1.0.0: first version.</news>
+        <news>ClearLogs 1.0.1: recognises the crash after stopping live TV that ClearIPTV 1.4.4 prevents. ClearLogs 1.0.0: first version.</news>
         <assets>
             <icon>resources/clearlogs-icon.png</icon>
             <fanart>resources/clearlogs-fanart.jpg</fanart>

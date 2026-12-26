@@ -1,5 +1,11 @@
 To disable changelog go to Tools/Settings/Update
 
+Version 1.4.4 (ClearIPTV)
+
+- Fix: Kodi could crash a few seconds after a channel was stopped. Kodi unloaded the player used for pause and rewind (FFmpeg Direct) while something still pointed to it. ClearIPTV now keeps it loaded. Also helps channels started from Kodi's own TV guide
+- If Kodi still crashes within 10 seconds of stopping a channel, that channel plays without pause and rewind on that TV from then on
+- A frozen or dropped channel is no longer started again after you stop it or choose something else
+
 Version 1.4.3 (ClearIPTV)
 
 - Search suggests channels, films and series from the first letter; recent searches are on the same screen. Also when finding a team, choosing a guide and adding channels to a group
