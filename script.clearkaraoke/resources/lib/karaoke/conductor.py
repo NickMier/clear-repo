@@ -15,7 +15,7 @@ from . import youtube as yt
 from .crowd import LUCKY, together
 from .evening import CLOSERS
 from .party import PartyError
-from .songs import christmas, christmas_time
+from .songs import christmas, christmas_time, years
 
 FULLSCREEN = 12005
 IDLE_AFTER = 60  # quiet seconds before the big QR code, when random songs are off
@@ -489,6 +489,7 @@ class Conductor(xbmc.Player):
         self.names = dict(names or {})  # {search: (song, artist)}
         festive = {"%s %s" % s: s for s in christmas()}
         self.names.update(festive)
+        self.years = years()
         self.lists = {"any": self.ideas, "christmas": list(festive), "rest": [i for i in self.ideas if i not in festive]}
         self.bags = {}  # shuffled ideas not used yet, so nothing repeats until all have had a go
         self.quiet_since = time.time()
@@ -807,7 +808,7 @@ class Conductor(xbmc.Player):
         self.party.fill({"id": "", "v": song["v"], "title": song["title"], "channel": song.get("channel", ""),
                          "singer": "Random song", "owner": "", "singers": [], "asking": [],
                          "spares": song.get("spares", []), "kind": song["kind"],
-                         "song": name[0], "artist": name[1]})
+                         "song": name[0], "artist": name[1], "year": self.years.get(tuple(name), "")})
         how = "failed"
         try:
             self._look_up()  # the one after this
@@ -1002,7 +1003,8 @@ class Conductor(xbmc.Player):
                         if not told and total > 20 and total - at < min(TELL_AT, total / 2):
                             told = asked = True
                             self.party.tell()
-                            self.floating.card("That was", entry["song"], entry["artist"], TELL_FOR)
+                            self.floating.card("That was", entry["song"],
+                                               "  ·  ".join(x for x in (entry["artist"], entry["year"]) if x), TELL_FOR)
                         elif not asked and time.time() - began > 3:
                             asked = True
                             self.floating.card("Guess the song!", "The name comes up at the end", "", 7)

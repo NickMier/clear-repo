@@ -103,10 +103,10 @@ class Server:
 
             random = None
             if p.filler:
-                random = dict(show(p.filler), random=True, guess=p.secret(),
+                random = dict(show(p.filler), random=True, guess=p.secret(), year=p.filler.get("year", ""),
                               find=("%s %s" % (p.filler["song"], p.filler["artist"])).strip())
                 if random["guess"]:  # not even in what is sent to the phones
-                    random.update(v="", title="", find="")
+                    random.update(v="", title="", find="", year="")
             out = {
                 "now": show(p.current) if p.current else random,
                 "paused": self.control.paused(), "counting": self.control.counting(), "held": p.held,

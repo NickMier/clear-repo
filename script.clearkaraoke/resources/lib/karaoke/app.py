@@ -190,7 +190,8 @@ class Home(xbmcgui.WindowXML):
         if chosen_id:
             control.selectItem(next((i for i, e in enumerate(queue) if e["id"] == chosen_id), 0))
         self.getControl(201).setLabel("Paused. Choose Carry on singing when you're ready." if held and queue else
-                                      "Random song: %s" % ("can you guess it?" if p.secret() else now["title"])
+                                      "Random song: %s" % ("can you guess it?" if p.secret() else
+                                                          now["title"] + (" (%s)" % now["year"] if now.get("year") else ""))
                                       if now and now is p.filler else
                                       "Singing now: %s - %s" % (now["singer"], now["title"]) if now else
                                       "Up next" if queue else "Choose Finish karaoke to see the star of the night."
