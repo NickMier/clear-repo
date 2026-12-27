@@ -56,17 +56,28 @@ def secrets_from_settings(xml_text):
     return out
 
 
+_USER = re.compile(r"\buser(?:name)?=([^&\s\"'<>|,;%\[\]]{5,})", re.I)
+
+
 class Redactor:
     def __init__(self, secrets=()):
+        self._secrets = set(secrets)
+        self._known = self._pattern(self._secrets)
+
+    @staticmethod
+    def _pattern(secrets):
         forms = set()
         for s in secrets:
             forms.update((s, quote(s, safe=""), quote_plus(s), quote(quote(s, safe=""), safe="")))
         forms = sorted(forms, key=len, reverse=True)
-        self._known = re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(map(re.escape, forms)) + r")(?![A-Za-z0-9])") if forms else None
+        return re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(map(re.escape, forms)) + r")(?![A-Za-z0-9])") if forms else None
 
     def __call__(self, text):
-        if self._known:
-            text = self._known.sub(GONE, text)
+        # A user name in a web address can turn up bare elsewhere (file names)
+        extra = {u for u in _USER.findall(text) if u.lower() not in _PLAIN} - self._secrets
+        known = self._pattern(self._secrets | extra) if extra else self._known
+        if known:
+            text = known.sub(GONE, text)
         for rule, new in _RULES:
             text = rule.sub(new, text)
         return text

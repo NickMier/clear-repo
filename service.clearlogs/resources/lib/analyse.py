@@ -44,7 +44,14 @@ def player_used(text):
 def crash_frames(report, most=6):
     """Named functions at the top of the thread that crashed."""
     at = report.find("Program terminated with signal")
-    lines = report[at if at >= 0 else 0:].splitlines()
+    report = report[at if at >= 0 else 0:]
+    # LibreELEC's report lists every thread, the one that crashed often last
+    current = re.search(r"^\[Current thread is (\d+)\b", report, re.M)
+    if current:
+        own = re.search(r"^Thread %s \(.*?(?=^Thread \d+ \(|^#{5,}|\Z)" % current.group(1), report, re.M | re.S)
+        if own:
+            report = own.group(0)
+    lines = report.splitlines()
     frames, begun, top = [], False, ""
     for line in lines:
         m = _FRAME.match(line.strip())
