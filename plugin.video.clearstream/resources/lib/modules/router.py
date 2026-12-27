@@ -322,6 +322,12 @@ def dispatch(params):
         from resources.lib.common import tools
         from resources.lib.modules import helpers
         from resources.lib.database.providerCache import ProviderCache
+        from resources.lib.modules import clear_more
+
+        if params.get("fromtv") == "true":  # sent here from another TV
+            clear_more.HOME.setProperty(clear_more.SHOW_VIDEO, "1")
+        else:
+            clear_more.HOME.clearProperty(clear_more.SHOW_VIDEO)
 
         item_information = tools.get_item_information(action_args)
         smart_play = SmartPlay(item_information)

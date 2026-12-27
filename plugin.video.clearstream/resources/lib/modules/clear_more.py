@@ -230,6 +230,37 @@ def _guest_state(device):
     return _from_time_obj(props.get("time")), props.get("speed", 1) == 0, pid
 
 
+SHOW_VIDEO = "clearstream.show_video"
+
+
+def show_video(close_dialogs=False, wait=8):
+    """Go from the menu back to what is playing on this TV, full screen.
+    Kodi won't leave a menu while a dialog is open, so wait for it to go."""
+    monitor = xbmc.Monitor()
+    end = time.time() + wait
+    while time.time() < end:
+        if not xbmc.getCondVisibility("Player.HasVideo"):
+            return False
+        if xbmc.getCondVisibility("Window.IsVisible(fullscreenvideo)"):
+            return True
+        if not xbmc.getCondVisibility("System.HasModalDialog"):
+            xbmc.executebuiltin("ActivateWindow(fullscreenvideo)")
+        elif close_dialogs:
+            xbmc.executebuiltin("Dialog.Close(all,true)")
+        if monitor.waitForAbort(0.4):
+            return False
+    return False
+
+
+def show_video_if_sent():
+    """This TV was asked to play by another TV: show the picture, whatever
+    menu was open here."""
+    if not HOME.getProperty(SHOW_VIDEO):
+        return
+    HOME.clearProperty(SHOW_VIDEO)
+    show_video(close_dialogs=True)
+
+
 def _local_paused():
     return xbmc.getCondVisibility("Player.Paused")
 
@@ -269,8 +300,9 @@ def watch_together():
     url = (
         "plugin://plugin.video.clearstream/?action=getSources"
         f"&action_args={quote(json.dumps(playing['action_args']))}"
-        f"&resume={position}&forceresumeon=true"
+        f"&resume={position}&forceresumeon=true&fromtv=true"
     )
+    started = False
     progress = xbmcgui.DialogProgress()
     progress.create(g.ADDON_NAME, g.get_language_string(31021).format(guest.get("name", "")))
     try:
@@ -298,6 +330,7 @@ def watch_together():
         _rpc(guest, "Player.PlayPause", playerid=pid, play=True)
         _set_local_paused(False)
         _set_together(_together() + [{k: guest.get(k) for k in ("id", "name", "ip", "port", "user", "pass") if guest.get(k)}])
+        started = True
         g.notification(g.ADDON_NAME, g.get_language_string(31023).format(guest.get("name", "")), time=4000)
     except PermissionError:
         dialog.ok(g.ADDON_NAME, g.get_language_string(30979))
@@ -308,6 +341,8 @@ def watch_together():
         progress.close()
         if _local_paused() and not together_active():
             _set_local_paused(False)
+    if started:
+        show_video()
 
 
 class TogetherSync:

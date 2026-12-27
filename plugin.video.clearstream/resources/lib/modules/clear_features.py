@@ -660,7 +660,7 @@ def send_to_another_tv():
     url = (
         "plugin://plugin.video.clearstream/?action=getSources"
         f"&action_args={quote(json.dumps(playing['action_args']))}"
-        f"&resume={position}&forceresumeon=true"
+        f"&resume={position}&forceresumeon=true&fromtv=true"
     )
     try:
         clear_tvs.rpc(target, "Player.Open", timeout=8, item={"file": url})

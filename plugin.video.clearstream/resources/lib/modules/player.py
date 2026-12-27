@@ -332,6 +332,13 @@ class SerenPlayer(xbmc.Player):
         g.close_busy_dialog()
         g.close_all_dialogs()
 
+        try:
+            from resources.lib.modules import clear_more
+
+            clear_more.show_video_if_sent()
+        except Exception as e:
+            g.log(f"Couldn't switch to the picture: {e}", "warning")
+
         if self.mediatype == "episode":
             from resources.lib.modules import clear_more
 
