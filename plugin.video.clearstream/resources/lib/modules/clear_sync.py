@@ -341,6 +341,17 @@ def pull():
     return applied
 
 
+def fetch_show(show_id):
+    """Get a show this TV has never seen, with its episodes. The episodes need
+    the show's full details: given only its id, they are saved without it."""
+    from resources.lib.database.trakt_sync import shows as shows_db
+
+    db = shows_db.TraktSyncDatabase()
+    show = db._get_single_show_meta(show_id)
+    if show:
+        db._mill_if_needed([show])
+
+
 def _apply(ev):
     """True = applied, None = can't yet (retry later), False = drop."""
     from resources.lib.database.trakt_sync import shows as shows_db
@@ -371,7 +382,7 @@ def _apply(ev):
             q = "SELECT trakt_id FROM episodes WHERE trakt_show_id=? AND season=? AND number=?"
             args = (ev["show"], ev["s"], ev["n"])
             if not db.fetchone(q, args):
-                db._mill_if_needed([{"trakt_id": ev["show"]}])  # fetch the show's episodes
+                fetch_show(ev["show"])
                 if not db.fetchone(q, args):
                     return None
             if t == "ep_watched":

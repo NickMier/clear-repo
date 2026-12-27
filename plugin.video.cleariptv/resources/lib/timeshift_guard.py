@@ -5,10 +5,12 @@ FFmpeg Direct can crash Kodi outright while opening some streams - no
 Python error, Kodi just closes. So the background service writes a note as
 a live channel starts opening and removes it once the picture is up (or
 playback stops). If Kodi starts and the note is still there, Kodi died
-while opening that channel: from then on it plays without pause/rewind.
+while opening that channel. The fault is in FFmpeg Direct, not the channel
+(three different ones so far), so one crash is enough: pause/rewind is
+switched off for every channel on this TV.
 The same goes for the first seconds after a channel is stopped, when Kodi
-can crash while it clears the player away.
-If it happens on 3 different channels, pause/rewind is switched off.
+can crash while it clears the player away. That only blocks the one channel,
+until it happens on 3 different ones.
 """
 import json
 import os
@@ -115,10 +117,30 @@ def check_after_start():
     if not pending or not pending.get("key"):
         return None, False, False
     blocked_map = data.setdefault("blocked", {})
-    blocked_map[pending["key"]] = {"name": pending.get("name", ""), "at": time.time()}
-    off = len(blocked_map) >= MAX_CHANNELS
+    blocked_map[pending["key"]] = {
+        "name": pending.get("name", ""),
+        "at": time.time(),
+        "while": "opening" if opening else "stopping",
+    }
+    off = bool(opening) or len(blocked_map) >= MAX_CHANNELS
+    if off:
+        data["all_off"] = True  # this TV only: the shared setting is left alone
     save(data)
     return pending.get("name") or pending["key"], off, not opening
+
+
+def carry_over():
+    """Channels noted before 1.4.5 were nearly all crashes while opening, on a
+    TV that goes on crashing: switch off there too, once. True = done now."""
+    data = load()
+    if data.get("carried_over"):
+        return False
+    data["carried_over"] = True
+    off = bool(data.get("blocked")) and not data.get("all_off")
+    if off:
+        data["all_off"] = True
+    save(data)
+    return off
 
 
 def reset():

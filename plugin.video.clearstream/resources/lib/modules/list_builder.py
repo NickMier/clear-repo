@@ -117,7 +117,7 @@ class ListBuilder:
         params["is_playable"] = True
         action = "getSources"
 
-        self._common_menu_builder(
+        return self._common_menu_builder(
             movies.TraktSyncDatabase().get_movie_list(trakt_list, **params), g.CONTENT_MOVIE, action, **params
         )
 

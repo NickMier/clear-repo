@@ -127,19 +127,17 @@ class GuardPlayer(xbmc.Player):
 
 def _check_last_crash():
     name, switched_off, stopping = timeshift_guard.check_after_start()
-    if not name:
-        return
     addon = xbmcaddon.Addon(ADDON_ID)
-    xbmc.log(f"[ClearIPTV] Kodi closed {'just after stopping' if stopping else 'while opening'} '{name}' with pause/rewind; that channel now plays without it", xbmc.LOGWARNING)
+    if not name:
+        if timeshift_guard.carry_over():
+            xbmc.log("[ClearIPTV] Pause/rewind switched off on this TV: FFmpeg Direct has crashed Kodi here before", xbmc.LOGWARNING)
+        return
+    timeshift_guard.carry_over()
+    xbmc.log(f"[ClearIPTV] Kodi closed {'just after stopping' if stopping else 'while opening'} '{name}' with pause/rewind; {'pause/rewind is now off on this TV' if switched_off else 'that channel now plays without it'}", xbmc.LOGWARNING)
     if switched_off:
-        data = timeshift_guard.load()
-        data["all_off"] = True  # this TV only: the shared setting is left alone
-        timeshift_guard.save(data)
-        msg = "Pause and rewind switched off: Kodi's FFmpeg Direct player kept crashing on this box"
-    elif stopping:
-        msg = f"Kodi closed just after you stopped {name}. It will now play without pause/rewind."
+        msg = "Kodi's pause and rewind player crashed. It's now off for live TV on this TV."
     else:
-        msg = f"{name} closed Kodi when paused TV was on. It will now play without pause/rewind."
+        msg = f"Kodi closed just after you stopped {name}. It will now play without pause/rewind."
     xbmcgui.Dialog().notification("ClearIPTV", msg, addon.getAddonInfo("icon"), 10000)
 
 

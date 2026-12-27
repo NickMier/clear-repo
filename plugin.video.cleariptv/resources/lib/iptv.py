@@ -624,7 +624,9 @@ def _m3u_safe(val):
     return val.strip()
 
 
-def build_m3u_content(channels, timeshift=False):
+def build_m3u_content(channels, timeshift=False, direct=True):
+    """direct=False: play through Kodi's own player, for a TV where FFmpeg
+    Direct crashes. Catch-up channels still need FFmpeg Direct."""
     lines = ["#EXTM3U"]
     # Reconnect parameters for ffmpegdirect - critical for radio stream stability
     reconnect_opts = (
@@ -662,6 +664,9 @@ def build_m3u_content(channels, timeshift=False):
             if catchup_days:
                 attrs.append(f'catchup-days="{catchup_days}"')
         lines.append(f"#EXTINF:-1 {' '.join(attrs)},{name}")
+        if not direct and not catchup:
+            lines.append(url)
+            continue
         # Add inputstream.ffmpegdirect property BEFORE URL for all streams
         lines.append("#KODIPROP:inputstream=inputstream.ffmpegdirect")
         lines.append("#KODIPROP:inputstream.ffmpegdirect.is_realtime_stream=true")

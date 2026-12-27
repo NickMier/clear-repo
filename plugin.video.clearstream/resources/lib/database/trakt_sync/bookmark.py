@@ -31,7 +31,8 @@ class TraktSyncDatabase(trakt_sync.TraktSyncDatabase):
                        ep.trakt_season_id AS trakt_season_id,
                        bm.resume_time     AS progress,
                        em.value           AS episode,
-                       sm.value           AS show
+                       sm.value           AS show,
+                       MAX(Datetime(bm.paused_at)) AS paused_at
                 FROM bookmarks AS bm
                          INNER JOIN episodes AS ep
                                     ON bm.trakt_id = ep.trakt_id
@@ -41,7 +42,7 @@ class TraktSyncDatabase(trakt_sync.TraktSyncDatabase):
                                    ON ep.trakt_show_id = sm.id AND sm.type = 'trakt'
                 WHERE bm.type = 'episode'
                 GROUP BY ep.trakt_show_id
-                ORDER BY Datetime(bm.paused_at) DESC
+                ORDER BY MAX(Datetime(bm.paused_at)) DESC
                 """
         else:
             query = """
@@ -50,7 +51,7 @@ class TraktSyncDatabase(trakt_sync.TraktSyncDatabase):
                        mm.value       AS trakt_object
                 FROM bookmarks AS bm
                          LEFT JOIN movies_meta AS mm
-                                   ON bm.trakt_id = mm.id
+                                   ON bm.trakt_id = mm.id AND mm.type = 'trakt'
                 WHERE bm.type = 'movie'
                 ORDER BY bm.paused_at DESC
                 """

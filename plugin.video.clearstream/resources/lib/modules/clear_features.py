@@ -136,6 +136,45 @@ def instant_play_countdown(source, seconds=5):
 
 
 # ---------------------------------------------------------- continue watching --
+def _fetch_missing_details(db):
+    """Resume points come from the other TVs too, and this one may never have
+    seen the film or show. Get the details first, or it can't be listed."""
+    from resources.lib.database.trakt_sync import movies as movies_db
+    from resources.lib.modules import clear_sync
+
+    movies = db.fetchall(
+        """
+        SELECT trakt_id FROM bookmarks WHERE type = 'movie' AND trakt_id NOT IN
+            (SELECT m.trakt_id FROM movies AS m
+                 INNER JOIN movies_meta AS mm ON mm.id = m.trakt_id AND mm.type = 'trakt')
+        ORDER BY paused_at DESC LIMIT 25
+        """
+    )
+    episodes = db.fetchall(
+        """
+        SELECT trakt_id FROM bookmarks WHERE type = 'episode' AND trakt_id NOT IN
+            (SELECT e.trakt_id FROM episodes AS e
+                 INNER JOIN episodes_meta AS em ON em.id = e.trakt_id AND em.type = 'trakt')
+        ORDER BY paused_at DESC LIMIT 25
+        """
+    )
+    for item in movies:
+        try:
+            movies_db.TraktSyncDatabase()._get_single_movie_meta(item["trakt_id"])
+        except Exception as e:
+            g.log(f"Continue watching: no details for film {item['trakt_id']}: {e}", "warning")
+    shows = set()
+    for item in episodes:
+        try:
+            response = db.trakt_api.get(f"search/trakt/{item['trakt_id']}", type="episode")
+            show_id = response.json()[0]["show"]["ids"]["trakt"]
+            if show_id not in shows:
+                shows.add(show_id)
+                clear_sync.fetch_show(show_id)
+        except Exception as e:
+            g.log(f"Continue watching: no details for episode {item['trakt_id']}: {e}", "warning")
+
+
 def continue_watching_menu():
     """Everything in progress on any device (resume points are shared),
     newest first: pause in one room, carry on in another."""
@@ -143,15 +182,19 @@ def continue_watching_menu():
     from resources.lib.modules.list_builder import ListBuilder
 
     db = bookmark.TraktSyncDatabase()
+    _fetch_missing_details(db)
     latest = db.fetchone("SELECT type FROM bookmarks ORDER BY paused_at DESC LIMIT 1") or {}
     episodes = db.get_all_bookmark_items("episode")[:25]
-    movies = db.get_all_bookmark_items("movie")[:25]
+    # A film whose details can't be had right now must not break the whole list
+    movies = [m for m in db.get_all_bookmark_items("movie") if m.get("trakt_object")][:25]
     builder = ListBuilder()
     groups = []
+    # Started again after being watched before: still in progress
+    options = {"smart_play": True, "no_paging": True, "hide_watched": False, "hide_unaired": False}
     if episodes:
-        groups.append(("episode", builder.mixed_episode_builder(episodes, smart_play=True, no_paging=True) or []))
+        groups.append(("episode", builder.mixed_episode_builder(episodes, **options) or []))
     if movies:
-        groups.append(("movie", builder.movie_menu_builder(movies, smart_play=True, no_paging=True) or []))
+        groups.append(("movie", builder.movie_menu_builder(movies, **options) or []))
     groups.sort(key=lambda gr: 0 if gr[0] == latest.get("type") else 1)
     items = [it for _t, lst in groups for it in lst]
     if not items:

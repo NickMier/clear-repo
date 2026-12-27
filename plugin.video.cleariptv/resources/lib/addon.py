@@ -507,7 +507,7 @@ def _run_one_time_bootstrap():
         pvr_osd = addon.getSetting("pvr_osd_navigation") or "false"
         pvr_left = addon.getSetting("pvr_left_channels") or "true"
         pvr_right = addon.getSetting("pvr_right_guide") or "true"
-        timeshift = "on" if _timeshift_enabled() else "off"
+        timeshift = "crashes" if _direct_crashes() else "on" if _timeshift_enabled() else "off"
         prefixes = _hidden_prefix_signature()
         signature = f"{addon_version}|{buf_enabled}|{buf_size}|{buf_read}|{pvr_osd}|{pvr_left}|{pvr_right}|{timeshift}|{prefixes}"
         if prev == signature:
@@ -1484,9 +1484,7 @@ def _export_pvr_m3u():
         streams = []
         if xt_url and xt_user and xt_pwd:
             # Build category ID → name lookup
-            cats = _cache_load("xtream_cats_live") or IPTV.get_xtream_categories(
-                xt_url, xt_user, xt_pwd, "live"
-            )
+            cats = _get_cached_xtream_categories(xt_url, xt_user, xt_pwd, "live", raw=True)
             cat_map = {}
             for c in cats or []:
                 cat_map[str(c.get("category_id", ""))] = c.get(
@@ -1551,7 +1549,9 @@ def _export_pvr_m3u():
         if not channels:
             return False
         m3u_path = _pvr_m3u_path()
-        m3u_data = build_m3u_content(channels, timeshift=_timeshift_enabled())
+        m3u_data = build_m3u_content(
+            channels, timeshift=_timeshift_enabled(), direct=not _direct_crashes()
+        )
         tmp = m3u_path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(m3u_data)
@@ -2155,6 +2155,16 @@ def _prefetch_all_data():
 
     pd.close()
     xbmcgui.Dialog().notification("ClearIPTV", _t(30080))
+
+
+def _direct_crashes():
+    """FFmpeg Direct has crashed Kodi on this TV: don't use it here."""
+    try:
+        import timeshift_guard
+
+        return bool(timeshift_guard.load().get("all_off"))
+    except Exception:
+        return False
 
 
 def _timeshift_enabled():
@@ -3498,7 +3508,9 @@ def _export_pvr_favs_m3u():
         with open(m3u_path, "w", encoding="utf-8") as f:
             f.write("#EXTM3U\n")
         return m3u_path
-    m3u_data = build_m3u_content(channels, timeshift=_timeshift_enabled())
+    m3u_data = build_m3u_content(
+        channels, timeshift=_timeshift_enabled(), direct=not _direct_crashes()
+    )
     tmp = m3u_path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(m3u_data)
@@ -12750,7 +12762,7 @@ elif mode == "timeshift_guard_reset":
     timeshift_guard.reset()
     xbmcgui.Dialog().notification(
         "ClearIPTV",
-        f"Pause/rewind is back on for {n} channel(s) on this TV."
+        "Pause and rewind are back on for this TV."
         if n else "No channels were playing without pause.",
         addon.getAddonInfo("icon"),
         6000,
