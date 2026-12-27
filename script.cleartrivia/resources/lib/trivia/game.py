@@ -2,7 +2,7 @@
 """The quiz: who is playing, what is asked, who scores. No Kodi in here, so it can be tested on its own.
 
 The phases go lobby > show > meet > (round > questions > scores) x rounds > end, where a question is
-question > (lock) > reveal > (steal > stolen), or bomb > boom in the hot tattie round. tick() moves them along."""
+question > (lock) > reveal > (steal > stolen), or bomb > boom in the hot potato round. tick() moves them along."""
 import collections
 import json
 import os
@@ -25,7 +25,7 @@ SECONDS = (15, 20, 30)
 HEAD_START = {"easy": 5, "medium": 3, "hard": 3}  # seconds to read before points start to drop
 FULL, LEAST = 1000, 500  # points for a right answer: straight away, at the last moment
 TIMES = {"reveal": 6, "scores": 9, "steal": 10, "stolen": 4.5, "boom": 5, "lock": 3}
-KINDS = {"builder": "All In", "first": "Quick Draw", "steal": "Sticky Fingers", "bomb": "Hot Tattie",
+KINDS = {"builder": "All In", "first": "Quick Draw", "steal": "Sticky Fingers", "bomb": "Hot Potato",
          "order": "Line Them Up", "pictures": "Picture This", "final": "The Big Climb"}
 COUNTS = {"order": {5: 3, 8: 5, 10: 6}, "bomb": {5: 3, 8: 4, 10: 5}, "final": {5: 5, 8: 6, 10: 7}}  # else what the host chose
 LADDER = (500, 1000, 1500, 2000, 3000, 4000, 5000)
@@ -78,7 +78,7 @@ def clean_jpeg(data):
 class Game:
     def __init__(self, bank, folder, clock=time.monotonic, script=None):
         self.bank, self.folder, self.clock, self.script = bank, folder, clock, script or {}
-        self.told, self.last_said = set(), {}  # the rounds Morag has explained tonight; what she said last
+        self.told, self.last_said = set(), {}  # the rounds Chuck has explained tonight; what he said last
         self.lock = threading.Condition(threading.RLock())
         self.version = 1
         self.events = collections.deque(maxlen=20)  # sounds for the TV to play
@@ -266,7 +266,7 @@ class Game:
             self._go("show")
 
     def _many(self):
-        """Stealing and passing the tattie on need somebody else, on the other team if there are teams."""
+        """Stealing and passing the potato on need somebody else, on the other team if there are teams."""
         people = list(self.players.values())
         return len(people) > 1 and (not self.options["teams"] or len({p["team"] for p in people}) > 1)
 
@@ -299,7 +299,7 @@ class Game:
         return first + rest + [{"kind": "final", "category": ""}]
 
     def count(self, kind=None):
-        """Questions (or tatties) in a round."""
+        """Questions (or potatoes) in a round."""
         n = self.options["questions"]
         return COUNTS.get(kind or self.kind(), {}).get(n, n)
 
@@ -373,7 +373,7 @@ class Game:
             self._clear()
             self._changed()
 
-    # -- Morag -------------------------------------------------------------
+    # -- Chuck -------------------------------------------------------------
     def say(self, key, after=0.0):
         """Something for the TV to say. Gives back how long that takes, with the wait before it."""
         lines = self.script.get(key)
@@ -617,7 +617,7 @@ class Game:
         self.say("stolen", 0.6)
         return self._go("stolen")
 
-    # -- the hot tattie --------------------------------------------------------
+    # -- the hot potato --------------------------------------------------------
     def _light(self):
         line = [p["id"] for p in self.players.values() if self._here(p)] or list(self.players)
         random.shuffle(line)

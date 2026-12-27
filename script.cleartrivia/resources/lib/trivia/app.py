@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""ClearTrivia on the TV: one window whose screens follow the game, and Morag McCoo, who presents it."""
+"""ClearTrivia on the TV: one window whose screens follow the game, and Chuck Dazzle, who presents it."""
 import collections
 import json
 import os
@@ -31,7 +31,7 @@ KIND_COLOURS = {"builder": "8076FF5A", "first": "80FFC03A", "steal": "80FF6AE0",
                 "pictures": "809A7AFF", "final": "80FFE27A"}
 RIGHT = "FF16A34A"
 SLOTS, PODIUMS, END_ROWS, LOBBY_SLOTS, CARDS = 8, 8, 7, 12, 10
-SMALL = ("question1", "question2", "question3", "bomb")  # screens on which Morag stands beside the podiums
+SMALL = ("question1", "question2", "question3", "bomb")  # screens on which Chuck stands beside the podiums
 
 
 def log(text, level=xbmc.LOGINFO):
@@ -60,7 +60,8 @@ class Table(xbmcgui.WindowXML):
         self.menu, self.end_menu = [], []
         self.drawn, self.screen, self.ticked, self.bar = 0, "", 0, -1
         self.noises = collections.deque(maxlen=8)  # sound files for listen() to play
-        self.saying, self.mood, self.quiet_at = [], "", 0  # what Morag has still to say; when she stops talking
+        self.wanted = "idle"
+        self.saying, self.mood, self.quiet_at = [], "", 0  # what Chuck has still to say; when he stops talking
         self.shown = {}  # what is on each control, so that only changes are sent to Kodi
 
     # -- small helpers ------------------------------------------------------
@@ -96,11 +97,14 @@ class Table(xbmcgui.WindowXML):
             self.setProperty(name, value)
 
     def _look(self, mood):
-        """Morag's face: idle, happy or shock."""
+        """Chuck's face: idle, happy or shock. The wink waits until he has stopped talking."""
+        self.wanted = mood
+        if self.quiet_at and mood == "happy":
+            mood = "idle"
         if mood != self.mood:
             self.mood = mood
             for control in (6100, 6101, 6102):
-                self._image(control, os.path.join(self.media, "morag-%s.png" % mood))
+                self._image(control, os.path.join(self.media, "host-%s.png" % mood))
 
     def _go(self, screen):
         if screen != self.screen:
@@ -178,7 +182,7 @@ class Table(xbmcgui.WindowXML):
         rows += [(SUBJECTS, "Categories", "%d of %d" % (len(o["categories"]), len(CATEGORIES))),
                  (PICTURES, "Picture round", ON[o["pictures"]]), (PLAYERS, "Players", str(len(people))),
                  (PIN, "Host PIN for phones", ""), (TUNES, "Music", o["music"].title()),
-                 (SOUNDS, "Sound effects", ON[o["sounds"]]), (VOICE, "Morag's voice", ON[o["voice"]]), (CLOSE, "Close", "")]
+                 (SOUNDS, "Sound effects", ON[o["sounds"]]), (VOICE, "Chuck's voice", ON[o["voice"]]), (CLOSE, "Close", "")]
         self._fill(MENU, rows, "menu")
         self._text(202, "%d player%s in" % (len(people), "" if len(people) == 1 else "s") if people else "Who's playing?")
         self._text(203, "Choose Start the quiz when everybody's here." if people else
@@ -200,7 +204,7 @@ class Table(xbmcgui.WindowXML):
         self._text(601, "Round %d of %d:  [B]%s[/B]%s" % (g.round + 1, len(g.plan), g.round_name(),
                                                            "   " + g.subject() if g.subject() else ""))
         team, final = g.scores(), g.kind() == "final" and g.phase in ("question", "lock", "reveal")
-        what = {"bomb": "Tattie"}.get(g.kind(), "Question")
+        what = {"bomb": "Potato"}.get(g.kind(), "Question")
         self._text(602, "" if final else (
             "%s %d of %d" % (what, min(g.number + 1, g.count()), g.count()) if g.phase != "scores" else "")
             + ("     Red %d   Blue %d" % (team["red"], team["blue"]) if team else ""))
@@ -239,6 +243,7 @@ class Table(xbmcgui.WindowXML):
         self._image(613, os.path.join(self.media, "icon-%s.png" % g.kind()))
         self._tint(6000, KIND_COLOURS[g.kind()])
         self._text(614, g.subject())
+        self._prop("subject", "1" if g.subject() else "")
 
     def _draw_question(self):
         g, over = self.game, self.game.phase == "reveal"
@@ -424,7 +429,7 @@ class Table(xbmcgui.WindowXML):
             self.ticked = -1
 
     def _burn(self):
-        """The tattie jumps and ticks faster and faster."""
+        """The potato jumps and ticks faster and faster."""
         g = self.game
         if g.phase != "bomb" or g.paused:
             return
@@ -448,7 +453,7 @@ class Table(xbmcgui.WindowXML):
             self._play(event)
 
     def _talk(self):
-        """Morag speaks when it's her time, one thing after the other. Late remarks are left out."""
+        """Chuck speaks when it's his time, one thing after the other. Late remarks are left out."""
         now = time.time()
         if self.game.paused:
             self.saying = []
@@ -456,13 +461,13 @@ class Table(xbmcgui.WindowXML):
             self.quiet_at = 0
             self._prop("talk", "")
             self._prop("say", "")
+            self._look(self.wanted)
         if self.saying and now >= self.saying[0][0] and not self.quiet_at:
             due, name, seconds, words = self.saying.pop(0)
             if now - due > 2.5:
                 return
             if self.game.options["voice"]:
                 self.noises.append(os.path.join(self.path, "resources", "voice", name + ".wav"))
-            self._look("shock" if self.mood == "shock" else "idle")  # her eyes stay open while she talks
             self._text(615, words)
             self._text(616, words)
             crowded = self.screen in SMALL and len(self.game.players) > 5 or self.screen in ("scores", "meet", "end")
@@ -470,11 +475,12 @@ class Table(xbmcgui.WindowXML):
             self._prop("say", "1")
             self._prop("talk", "1")
             self.quiet_at = now + seconds + 0.15
+            self._look(self.wanted)
 
     def _tunes(self):
         g = self.game
         return {"lobby": ("lobby",), "end": ("winner",), "show": ("show",), "meet": ("show",)}.get(g.phase) or {
-            "final": ("final",), "bomb": ("tattie",)}.get(g.kind(), music.QUIZ)
+            "final": ("final",), "bomb": ("potato",)}.get(g.kind(), music.QUIZ)
 
     def keep_time(self):
         """Moves the game along. By itself, so that neither drawing nor sound can hold it up."""

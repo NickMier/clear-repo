@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2a1177">
+<meta name="theme-color" content="#7d1f8a">
 <title>ClearTrivia</title>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -11,11 +11,11 @@
 <meta name="apple-mobile-web-app-title" content="Trivia">
 <link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
 <style>
-:root{--bg:#1a0b4a;--card:#33207a;--line:#4b36a0;--text:#fff;--soft:#c9bff0;--lime:#ffd84a;--ink:#0b1026;--red:#ff8a80;--good:#15803d;--bad:#b4232c}
+:root{--bg:#1a0b4a;--card:#45208a;--line:#6a3cb8;--text:#fff;--soft:#c9bff0;--lime:#ffd84a;--ink:#0b1026;--red:#ff8a80;--good:#15803d;--bad:#b4232c}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
 html,body{min-height:100%}
-body{background:radial-gradient(circle at 50% 0,#5a27c9 0,#2a1177 45%,#140838 100%) fixed;color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:0 16px calc(24px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto;-webkit-tap-highlight-color:transparent}
+body{background:radial-gradient(circle at 50% 0,#b0278f 0,#4a1580 45%,#180848 100%) fixed;color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:0 16px calc(24px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto;-webkit-tap-highlight-color:transparent}
 button,input{font:inherit;color:inherit}
 button{border:0;border-radius:14px;background:var(--card);padding:12px 16px;min-height:48px;cursor:pointer;touch-action:manipulation}
 button.main{background:var(--lime);color:var(--ink);font-weight:700}
@@ -224,8 +224,8 @@ function play(){
   const rows=()=>s.players.map(p=>el("div",{class:"row"+(p.id===m.id?" me":"")+(s.teams?" "+p.team:"")},s.phase==="lobby"?null:el("span",{class:"n"},String(p.place)),el("span",{},PICS[p.face]),el("span",{class:"w"},p.name),s.phase==="lobby"?el("span",{class:"soft"},LEVELS[p.level][0]):el("b",{},String(p.points))));
   const team=s.scores?el("div",{class:"say"},"Red "+s.scores.red+"  ·  Blue "+s.scores.blue,el("small",{},"Average points a player")):null;
   const w=s.who||{},show=(f,t,u,c)=>box.replaceChildren(el("div",{class:"big"},el("div",{class:"f"+(c||"")},f),el("h2",{},t),el("p",{class:"soft"},u||"")));
-  if(s.phase==="show"||s.phase==="meet")return show("🐮",s.phase==="show"?"It's showtime!":"That's you, "+m.name+"!","Look at the TV");
-  if(s.phase==="bomb")return show("🥔",w.holder+" has the tattie!","It might be you next. Be ready!"," hot");
+  if(s.phase==="show"||s.phase==="meet")return show("🎤",s.phase==="show"?"It's showtime!":"That's you, "+m.name+"!","Look at the TV");
+  if(s.phase==="bomb")return show("🥔",w.holder+" has the potato!","It might be you next. Be ready!"," hot");
   if(s.phase==="boom"){const me=w.victim_id===m.id;if(buzzed!=="boom"+s.v&&me){buzzed="boom"+s.v;buzz([500,100,300])}return show("💥",me?"BANG! It got you!":"BANG! "+w.victim+" got it!",(me?"You lose ":w.victim+" loses ")+w.took+" points")}
   if(s.phase==="steal"){if(!s.victims)return show("🫣",w.thief+" is choosing who to rob...","Look innocent");if(buzzed!=="steal"){buzzed="steal";buzz([100,50,100])}
     return box.replaceChildren(el("h2",{style:"text-align:center"},"Who are you going to rob?"),el("div",{class:"rob"},...s.victims.map(i=>{const p=s.players.find(p=>p.id===i),b=btn("",()=>act("steal",{id:i}));b.append(el("span",{},PICS[p.face]),p.name,el("small",{style:"display:block"},p.points+" points"));return b})))}
@@ -259,11 +259,11 @@ function host(){
     out.push(el("h2",{},s.phase==="end"?"Another quiz?":"Ready?"),btn(s.phase==="end"?"Play again":"Start the quiz",()=>{hosting=false;shape="";hostDo("start")},"main",{style:"width:100%"}));
     out.push(...pick("Length","length",[["quick","Quick"],["normal","Normal"],["long","Long"],["all","Every category"]],"two"),...pick("Questions a round","questions",[[5,"5"],[8,"8"],[10,"10"]]),...pick("Time to answer","seconds",[[15,"15 s"],[20,"20 s"],[30,"30 s"]]),el("div",{style:"height:10px"}),flip("Red against Blue","teams"));
     if(o.teams)out.push(btn("Shuffle the teams",()=>hostDo("shuffle"),"",{style:"width:100%;margin-top:10px"}));
-    out.push(flip("Game-show rounds","show"),flip("Picture round","pictures"),flip("Morag's voice","voice"),flip("Sound effects","sounds"),...pick("Music","music",MUSIC,"two"));
+    out.push(flip("Game-show rounds","show"),flip("Picture round","pictures"),flip("Chuck's voice","voice"),flip("Sound effects","sounds"),...pick("Music","music",MUSIC,"two"));
     if(cats)out.push(el("h3",{},"Categories"),el("div",{class:"chips"},...Object.entries(cats).map(([k,n])=>{const on=o.categories.includes(k);return btn((on?"✓ ":"")+n,()=>set("categories",on?o.categories.filter(c=>c!==k):[...o.categories,k]),on?"on":"",{"aria-pressed":on})})))}
   else{
     const end=btn("Finish this quiz now",()=>{if(end.dataset.sure)hostDo("finish");else{end.dataset.sure=1;end.textContent="Tap again to finish"}});
-    out.push(el("h2",{},"Round "+s.round.n+" of "+s.round.of),el("div",{class:"two"},btn(s.paused?"Carry on":"Pause",()=>hostDo("pause"),"main"),btn("Skip this",()=>hostDo("skip"))),el("div",{style:"height:8px"}),end,flip("Sound effects","sounds"),flip("Morag's voice","voice"),...pick("Music","music",MUSIC,"two"))}
+    out.push(el("h2",{},"Round "+s.round.n+" of "+s.round.of),el("div",{class:"two"},btn(s.paused?"Carry on":"Pause",()=>hostDo("pause"),"main"),btn("Skip this",()=>hostDo("skip"))),el("div",{style:"height:8px"}),end,flip("Sound effects","sounds"),flip("Chuck's voice","voice"),...pick("Music","music",MUSIC,"two"))}
   if(s.players.length)out.push(el("h3",{},"Players"),...s.players.map(p=>{const b=btn("Remove",()=>{if(b.dataset.sure)hostDo("send_away",{id:p.id});else{b.dataset.sure=1;b.textContent="Sure?"}},"",{"aria-label":"Remove "+p.name});return el("div",{class:"row"},el("span",{},PICS[p.face]),el("span",{class:"w"},p.name),b)}));
   $("hostBox").replaceChildren(...out)}
 begin();
