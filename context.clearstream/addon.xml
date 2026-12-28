@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="context.clearstream" version="1.3.0" name="ClearStream - Global Context Menu Items" provider-name="Nick (based on Seren by Nixgates)">
+<addon id="context.clearstream" version="1.4.0" name="ClearStream - Global Context Menu Items" provider-name="Nick (based on Seren by Nixgates)">
 	<requires>
 		<import addon="xbmc.addon" version="17.9.910" />
 		<import addon="xbmc.python" version="3.0.0" />
@@ -29,6 +29,10 @@
 			<item library="context.py" args="sourceSelect">
 				<label>$ADDON[context.clearstream 30004]</label>
 				<visible>String.IsEmpty(Window(home).Property(context.clearstream.sourceSelect)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+[String.IsEqual(ListItem.dbtype,episode)|String.IsEqual(ListItem.dbtype,movie)]</visible>
+			</item>
+			<item library="context.py" args="watchTogether">
+				<label>$ADDON[context.clearstream 30018]</label>
+				<visible>String.IsEmpty(Window(home).Property(context.clearstream.watchTogether)) + String.StartsWith(ListItem.path,plugin://plugin.video.clearstream/)+[String.IsEqual(ListItem.dbtype,episode)|String.IsEqual(ListItem.dbtype,movie)]</visible>
 			</item>
 			<item library="context.py" args="findSimilar">
 				<label>$ADDON[context.clearstream 30005]</label>

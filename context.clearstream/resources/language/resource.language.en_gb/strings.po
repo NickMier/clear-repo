@@ -87,3 +87,7 @@ msgstr "Add to Radarr"
 msgctxt "#30017"
 msgid "Add to Sonarr"
 msgstr "Add to Sonarr"
+
+msgctxt "#30018"
+msgid "Watch together on other TVs"
+msgstr "Watch together on other TVs"

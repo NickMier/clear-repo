@@ -4059,15 +4059,15 @@ msgid "Watching together with {}"
 msgstr ""
 
 msgctxt "#31024"
-msgid "Stopped watching together. Both TVs carry on separately."
+msgid "Stopped watching together. The TVs carry on separately."
 msgstr ""
 
 msgctxt "#31025"
-msgid "Watch together on another TV"
+msgid "Watch together on other TVs"
 msgstr ""
 
 msgctxt "#31026"
-msgid "Play this on another TV too, kept in step: pause, play or skip on either TV"
+msgid "Play this on other TVs too, kept in step: pause, play or stop on any of them"
 msgstr ""
 
 msgctxt "#31027"
@@ -4800,4 +4800,8 @@ msgstr ""
 
 msgctxt "#31344"
 msgid "Warn a week before a debrid account runs out"
+msgstr ""
+
+msgctxt "#31350"
+msgid "Stopped on {}, so stopping everywhere"
 msgstr ""

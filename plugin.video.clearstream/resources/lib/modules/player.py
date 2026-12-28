@@ -287,6 +287,7 @@ class SerenPlayer(xbmc.Player):
         from resources.lib.modules import clear_more
 
         clear_more.reset_episode_starts()
+        clear_more.note_stopped()
         if clear_more.together_active():
             clear_more.together_stopped_by_user()
         g.PLAYLIST.clear()
@@ -335,6 +336,7 @@ class SerenPlayer(xbmc.Player):
         try:
             from resources.lib.modules import clear_more
 
+            clear_more.forget_stopped()
             clear_more.show_video_if_sent()
         except Exception as e:
             g.log(f"Couldn't switch to the picture: {e}", "warning")
@@ -569,6 +571,11 @@ class SerenPlayer(xbmc.Player):
             self.seekTime(self.offset)
             self.resumed = True
 
+        if self._is_file_playing():
+            from resources.lib.modules import clear_more
+
+            clear_more.playing_started(self.item_information, self.offset)
+
         self._log_debug_information()
 
         while not g.wait_for_abort(0.5) and self._is_file_playing():  # This order is correct! Wait then check.
@@ -608,6 +615,14 @@ class SerenPlayer(xbmc.Player):
                 self.dialogs_triggered = True
 
         if not self._playback_has_stopped():  # Kodi does not fire the onPlaybackStopped event if early in playback
+            # ...and now and then this loop is quicker than the event. Stopped
+            # well before the end = somebody stopped it: tell the other TVs.
+            if self.total_time - self.current_time > 10 and not xbmc.Player().isPlaying():
+                from resources.lib.modules import clear_more
+
+                clear_more.note_stopped()
+                if clear_more.together_active():
+                    clear_more.together_stopped_by_user()
             self._end_playback()
 
     def _playback_has_stopped(self):

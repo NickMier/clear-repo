@@ -50,6 +50,16 @@ def dispatch(params):
 
         clear_more.watch_together()
 
+    elif action == "clearWatchTogetherItem":
+        from resources.lib.modules import clear_more
+
+        clear_more.watch_item_together(action_args)
+
+    elif action == "clearTogetherStart":
+        from resources.lib.modules import clear_more
+
+        clear_more.start_pending_together()
+
     elif action == "clearStopTogether":
         from resources.lib.modules import clear_more
 
@@ -324,8 +334,10 @@ def dispatch(params):
         from resources.lib.database.providerCache import ProviderCache
         from resources.lib.modules import clear_more
 
+        clear_more.forget_stopped()  # something new is on its way
         if params.get("fromtv") == "true":  # sent here from another TV
             clear_more.HOME.setProperty(clear_more.SHOW_VIDEO, "1")
+            clear_more.forget_pending_together()
         else:
             clear_more.HOME.clearProperty(clear_more.SHOW_VIDEO)
 
@@ -354,7 +366,13 @@ def dispatch(params):
                 xbmc.Player().play(g.PLAYLIST)
                 return
 
-            resume_time = smart_play.handle_resume_prompt(resume, force_resume_off, force_resume_on, force_resume_check)
+            try:
+                resume_time = smart_play.handle_resume_prompt(
+                    resume, force_resume_off, force_resume_on, force_resume_check
+                )
+            except SystemExit:  # backed out of the resume question
+                clear_more.forget_pending_together()
+                raise
             background = helpers.show_persistent_window_if_required(item_information)
             # Clear out last resolved title for a show if we are doing a rescrape
             if overwrite_cache and item_information['info']['mediatype'] == g.MEDIA_EPISODE:
@@ -370,6 +388,7 @@ def dispatch(params):
             # Sort sources
             sources = sources_helper.sort_sources(ii, sources_list)
             if sources is None:
+                clear_more.forget_pending_together()
                 return
 
             # Select and resolve source
@@ -429,6 +448,7 @@ def dispatch(params):
                 del seren_player
 
         except NoPlayableSourcesException:
+            clear_more.forget_pending_together()
             try:
                 background.close()
                 del background

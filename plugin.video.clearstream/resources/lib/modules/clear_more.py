@@ -5,7 +5,7 @@
 * Rewind a few seconds when you carry on after a pause
 * "Are you still watching?" only when nobody has touched the remote
 * IMDb / Rotten Tomatoes / Metacritic line at the top of the plot
-* Watch together: the same thing on two TVs, kept in step
+* Watch together: the same thing on two or more TVs, kept in step
 * This week: new episodes and films arriving on digital
 * Source health: how fast each source is and whether it still finds anything
 * Easynews account check
@@ -272,10 +272,8 @@ def _set_local_paused(paused):
 
 
 def watch_together():
-    """Start the film or episode playing here on another TV too, at the same
-    point, and keep both in step (pause, play and skipping on either TV)."""
-    from urllib.parse import quote
-
+    """Start the film or episode playing here on other TVs too, at the same
+    point, and keep them in step (pause, play or stop on any of them)."""
     from resources.lib.modules import clear_features
 
     dialog = xbmcgui.Dialog()
@@ -290,59 +288,200 @@ def watch_together():
         return
     from resources.lib.modules import clear_tvs
 
-    choice = dialog.select(g.get_language_string(31020), [clear_tvs.describe(d) for d in devices])
-    if choice < 0:
-        return
-    guest = devices[choice]
+    chosen = dialog.multiselect(g.get_language_string(31020), [clear_tvs.describe(d) for d in devices])
+    if chosen:
+        _start_together(playing, [devices[i] for i in chosen])
+
+
+def _start_together(playing, guests):
+    """Open what is playing here on the guests, wait for them to be ready,
+    then let every TV go from the same point."""
+    from urllib.parse import quote
+
+    dialog = xbmcgui.Dialog()
     player = xbmc.Player()
     _set_local_paused(True)
-    position = int(player.getTime())
-    url = (
-        "plugin://plugin.video.clearstream/?action=getSources"
-        f"&action_args={quote(json.dumps(playing['action_args']))}"
-        f"&resume={position}&forceresumeon=true&fromtv=true"
-    )
-    started = False
+    names = ", ".join(d.get("name") or "?" for d in guests)
+    started = []
+    problems = []
     progress = xbmcgui.DialogProgress()
-    progress.create(g.ADDON_NAME, g.get_language_string(31021).format(guest.get("name", "")))
+    progress.create(g.ADDON_NAME, g.get_language_string(31021).format(names))
     try:
-        _rpc(guest, "Player.Open", timeout=8, item={"file": url})
-        state = None
-        for i in range(240):  # up to 2 minutes for the other TV to find a source
-            if progress.iscanceled():
-                return
-            progress.update(min(99, i // 2))
-            xbmc.sleep(500)
+        position = int(player.getTime())
+        url = (
+            "plugin://plugin.video.clearstream/?action=getSources"
+            f"&action_args={quote(json.dumps(playing['action_args']))}"
+            f"&resume={position}&forceresumeon=true&fromtv=true"
+        )
+        waiting = []
+        for guest in guests:
             try:
-                state = _guest_state(guest)
-            except Exception:
-                state = None
-            if state and state[0] > 1:
+                _stop_guest_video(guest)
+                _rpc(guest, "Player.Open", timeout=8, item={"file": url})
+                waiting.append(guest)
+            except PermissionError:
+                problems.append(g.get_language_string(30979))
+            except Exception as e:
+                g.log(f"ClearStream: watch together with {guest.get('name')} failed: {e}", "warning")
+                problems.append(g.get_language_string(30980).format(guest.get("name", "")))
+        ready = []  # (guest, player id), paused until every TV is there
+        end = time.time() + 120  # up to 2 minutes to find a source
+        while waiting and time.time() < end and not progress.iscanceled():
+            if not player.isPlayingVideo():
                 break
-        if not state:
-            dialog.ok(g.ADDON_NAME, g.get_language_string(31022).format(guest.get("name", "")))
+            progress.update(max(0, min(99, int(100 - (end - time.time()) / 1.2))))
+            xbmc.sleep(500)
+            for guest in list(waiting):
+                try:
+                    state = _guest_state(guest)
+                    if state and state[0] > 1:
+                        _rpc(guest, "Player.PlayPause", playerid=state[2], play=False)
+                        ready.append((guest, state[2]))
+                        waiting.remove(guest)
+                except Exception:
+                    continue
+        if not player.isPlayingVideo():  # stopped here while the others were getting ready
+            for guest, pid in ready:
+                _quietly(guest, "Player.Stop", playerid=pid)
             return
-        _, _, pid = state
+        if not progress.iscanceled():
+            problems += [g.get_language_string(31022).format(d.get("name", "")) for d in waiting]
         here = int(player.getTime())
-        _rpc(guest, "Player.PlayPause", playerid=pid, play=False)
-        _rpc(guest, "Player.Seek", playerid=pid, value={"time": _time_obj(here)})
-        xbmc.sleep(800)
-        _rpc(guest, "Player.PlayPause", playerid=pid, play=True)
-        _set_local_paused(False)
-        _set_together(_together() + [{k: guest.get(k) for k in ("id", "name", "ip", "port", "user", "pass") if guest.get(k)}])
-        started = True
-        g.notification(g.ADDON_NAME, g.get_language_string(31023).format(guest.get("name", "")), time=4000)
-    except PermissionError:
-        dialog.ok(g.ADDON_NAME, g.get_language_string(30979))
+        for guest, pid in ready:
+            _quietly(guest, "Player.Seek", playerid=pid, value={"time": _time_obj(here)})
+        if ready:
+            xbmc.sleep(800)
+        for guest, pid in ready:
+            if _quietly(guest, "Player.PlayPause", playerid=pid, play=True):
+                started.append(guest)
+            else:
+                problems.append(g.get_language_string(30980).format(guest.get("name", "")))
+        if started:
+            _set_local_paused(False)
+            keep = ("id", "name", "ip", "port", "user", "pass")
+            _set_together(_together() + [{k: d.get(k) for k in keep if d.get(k)} for d in started])
     except Exception as e:
-        g.log(f"ClearStream: watch together with {guest.get('name')} failed: {e}", "warning")
-        dialog.ok(g.ADDON_NAME, g.get_language_string(30980).format(guest.get("name", "")))
+        g.log(f"ClearStream: watch together failed: {e}", "warning")
+        problems.append(g.get_language_string(30980).format(names))
     finally:
         progress.close()
-        if _local_paused() and not together_active():
+        if player.isPlayingVideo() and _local_paused():
             _set_local_paused(False)
     if started:
+        names = ", ".join(d.get("name") or "?" for d in started)
+        g.notification(g.ADDON_NAME, g.get_language_string(31023).format(names), time=4000)
+    if problems:
+        dialog.ok(g.ADDON_NAME, "[CR]".join(dict.fromkeys(problems)))
+    if started:
         show_video()
+
+
+def _quietly(guest, method, **params):
+    try:
+        _rpc(guest, method, **params)
+        return True
+    except Exception as e:
+        g.log(f"ClearStream together: {guest.get('name')} {method}: {e}", "warning")
+        return False
+
+
+def _stop_guest_video(guest):
+    """Something else on that TV would look as if ours had already started."""
+    state = _guest_state(guest)
+    if not state:
+        return
+    _rpc(guest, "Player.Stop", playerid=state[2])
+    for _ in range(10):
+        xbmc.sleep(500)
+        if not _guest_state(guest):
+            break
+    xbmc.sleep(1000)
+
+
+# Long-press > Watch together on other TVs: choose the TVs first, then it
+# starts here, and on the others as soon as the picture is up.
+PENDING = "clearstream.together_pending"
+
+
+def _same_args(a, b):
+    a, b = a or {}, b or {}
+    return bool(a.get("trakt_id")) and all(str(a.get(k)) == str(b.get(k)) for k in ("trakt_id", "mediatype"))
+
+
+def _pending():
+    try:
+        return json.loads(HOME.getProperty(PENDING) or "{}")
+    except ValueError:
+        return {}
+
+
+def forget_pending_together():
+    HOME.clearProperty(PENDING)
+
+
+def watch_item_together(action_args):
+    from urllib.parse import quote
+
+    from resources.lib.modules import clear_features
+    from resources.lib.modules import clear_tvs
+
+    if not action_args:
+        return
+    playing = clear_features.now_playing()
+    if playing and not _same_args(playing.get("action_args"), action_args):
+        playing = None
+    already = {d["id"] for d in _together()} if playing else set()
+    devices = [d for d in clear_features._other_devices() if d.get("id") not in already]
+    dialog = xbmcgui.Dialog()
+    if not devices:
+        dialog.ok(g.ADDON_NAME, g.get_language_string(30976))
+        return
+    chosen = dialog.multiselect(g.get_language_string(31020), [clear_tvs.describe(d) for d in devices])
+    if not chosen:
+        return
+    guests = [devices[i] for i in chosen]
+    if playing:  # it's already on here: just bring the others in
+        _start_together(playing, guests)
+        return
+    HOME.setProperty(PENDING, json.dumps({"action_args": action_args, "guests": guests, "at": time.time()}))
+    url = (
+        "plugin://plugin.video.clearstream/?action=getSources"
+        f"&action_args={quote(json.dumps(action_args))}&forceresumecheck=true"
+    )
+    xbmc.executebuiltin(f"PlayMedia({url})")
+
+
+def playing_started(item_information, offset=None):
+    """The player calls this once the picture is up (and moved to the resume
+    point). Runs the rest on its own: the player loop must carry on."""
+    pending = _pending()
+    if not pending:
+        return
+    wanted = _same_args((item_information or {}).get("action_args"), pending.get("action_args"))
+    if not wanted or time.time() - pending.get("at", 0) > 900:
+        forget_pending_together()
+        return
+    pending["offset"] = float(offset or 0)
+    HOME.setProperty(PENDING, json.dumps(pending))
+    xbmc.executebuiltin("RunPlugin(plugin://plugin.video.clearstream/?action=clearTogetherStart)")
+
+
+def start_pending_together():
+    from resources.lib.modules import clear_features
+
+    pending = _pending()
+    forget_pending_together()
+    playing = clear_features.now_playing()
+    if not pending.get("guests") or not playing or not _same_args(playing.get("action_args"), pending["action_args"]):
+        return
+    player = xbmc.Player()
+    for _ in range(20):  # let the jump to the resume point land first
+        if not player.isPlayingVideo():
+            return
+        if player.getTime() > max(0.5, pending.get("offset", 0) - 15):
+            break
+        xbmc.sleep(500)
+    _start_together(playing, pending["guests"])
 
 
 class TogetherSync:
@@ -353,9 +492,31 @@ class TogetherSync:
         self.last_drift_check = 0
         self.last_push = 0
         self.host_paused = None
+        self.agreed = {}  # TV id: the pause state it was last known to share with us
+        self.quiet_until = {}  # TVs that didn't answer are left alone for a bit
+
+    def _push_pause(self, guest, pid, paused):
+        try:
+            _rpc(guest, "Player.PlayPause", playerid=pid, play=not paused)
+            self.agreed[guest["id"]] = paused
+        except Exception as e:
+            g.log(f"ClearStream together: {guest.get('name')} missed a pause/play: {e}", "debug")
+
+    def _states(self, guests):
+        """[(guest, state)] for the TVs that answer; state None = nothing playing."""
+        out = []
+        for guest in guests:
+            if time.time() < self.quiet_until.get(guest["id"], 0):
+                continue
+            try:
+                out.append((guest, _guest_state(guest)))
+            except Exception:
+                self.quiet_until[guest["id"]] = time.time() + 10
+        return out
 
     def tick(self, player):
-        if time.time() - self.last_tick < 2:
+        """Pause, play or stop on any of the TVs goes for all of them."""
+        if time.time() - self.last_tick < 1:
             return
         self.last_tick = time.time()
         guests = _together()
@@ -366,32 +527,42 @@ class TogetherSync:
             here = player.getTime()
         except RuntimeError:
             return
+        states = self._states(guests)
+        for guest, state in states:
+            if not state and _stopped_by_hand(guest):
+                g.notification(g.ADDON_NAME, g.get_language_string(31350).format(guest.get("name", "")), time=4000)
+                together_stopped_by_user()
+                player.stop()
+                return
+        states = [(guest, state) for guest, state in states if state]
         if self.host_paused is None:
             self.host_paused = paused
-        if paused != self.host_paused:
+        if paused != self.host_paused:  # pressed on this TV
             self.host_paused = paused
             self.last_push = time.time()
-            self._each(guests, lambda d, s: _rpc(d, "Player.PlayPause", playerid=s[2], play=not paused))
+            for guest, state in states:
+                self._push_pause(guest, state[2], paused)
             return
+        settled = time.time() - self.last_push > 1.5
         drift_due = time.time() - self.last_drift_check > 10
-        for guest in guests:
-            try:
-                state = _guest_state(guest)
-            except Exception:
-                continue
-            if not state:
-                continue
-            g_time, g_paused, pid = state
-            if g_paused != paused and time.time() - self.last_push > 4:
-                # Someone pressed pause/play on the other TV: follow it.
+        for guest, (g_time, g_paused, pid) in states:
+            if g_paused == paused:
+                self.agreed[guest["id"]] = paused
+            elif settled and self.agreed.get(guest["id"]) == paused:
+                # It was in step with us, so somebody pressed pause/play there.
                 self.host_paused = g_paused
                 self.last_push = time.time()
+                self.agreed[guest["id"]] = g_paused
                 _set_local_paused(g_paused)
-                others = [d for d in guests if d["id"] != guest["id"]]
-                self._each(others, lambda d, s: _rpc(d, "Player.PlayPause", playerid=s[2], play=not g_paused))
+                for other, state in states:
+                    if other["id"] != guest["id"]:
+                        self._push_pause(other, state[2], g_paused)
                 return
+            elif settled:  # it missed ours
+                self._push_pause(guest, pid, paused)
+                continue
             if drift_due and not paused and abs(g_time - here) > 3 and self._same_item(guest, pid):
-                _rpc(guest, "Player.Seek", playerid=pid, value={"time": _time_obj(here + 1)})
+                _quietly(guest, "Player.Seek", playerid=pid, value={"time": _time_obj(here + 1)})
         if drift_due:
             self.last_drift_check = time.time()
 
@@ -436,8 +607,33 @@ class TogetherSync:
                 g.log(f"ClearStream together: {guest.get('name')} didn't respond: {e}", "debug")
 
 
+# Set on a TV when somebody stops what's on (not when it ends or changes to
+# the next episode). The TV that started Watch together reads it from there.
+STOPPED = "clearstream.stopped_by_hand"
+
+
+def note_stopped():
+    HOME.setProperty(STOPPED, "1")
+
+
+def forget_stopped():
+    HOME.clearProperty(STOPPED)
+
+
+def _stopped_by_hand(guest):
+    label = f"Window(Home).Property({STOPPED})"
+    try:
+        for _ in range(2):  # twice, in case it is only changing to something else
+            if (_rpc(guest, "XBMC.GetInfoLabels", labels=[label]) or {}).get(label) != "1":
+                return False
+            xbmc.sleep(400)
+        return not _guest_state(guest)
+    except Exception:
+        return False
+
+
 def together_stopped_by_user():
-    """You stopped watching on the main TV: stop the other TVs too."""
+    """Somebody stopped watching: stop the other TVs too."""
     guests = _together()
     _set_together([])
     for guest in guests:

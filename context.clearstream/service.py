@@ -8,6 +8,7 @@ properties = [
     "context.clearstream.rescrape",
     "context.clearstream.rescrape_ss",
     "context.clearstream.sourceSelect",
+    "context.clearstream.watchTogether",
     "context.clearstream.findSimilar",
     "context.clearstream.browseShow",
     "context.clearstream.browseSeason",

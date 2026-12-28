@@ -48,6 +48,10 @@ def context(argv):
         from resources.lib.action.plugin import FamilyWatchlist
 
         FamilyWatchlist().execute()
+    elif arg == "watchTogether":
+        from resources.lib.action.plugin import WatchTogether
+
+        WatchTogether().execute()
     elif arg == "trailer":
         import xbmc
 

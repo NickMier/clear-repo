@@ -88,6 +88,12 @@ class AddToSonarr(_ArgsAction):
         return "clearSonarrAdd"
 
 
+class WatchTogether(_ArgsAction):
+    @property
+    def action(self):
+        return "clearWatchTogetherItem"
+
+
 class FilmCollection(_ArgsAction):
     @property
     def action_type(self):
